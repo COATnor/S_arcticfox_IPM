@@ -411,13 +411,13 @@ compareModels(Amax = Amax,
 # 6) IPM RESULTS - STUDY PERIOD ESTIMATES #
 ###########################################
 
-IPM.out <- readRDS("RedfoxIPM_main.rds")
-#IPM.out <- readRDS("RedfoxIPM_ModelRun.rds")
-
+IPM.out <- readRDS("ArcticFoxIPM_newSetup_localData2.rds")
+input.data <- readRDS("inputData_formatted_old.rds")
 
 ## Plot basic IPM outputs (vital rate & population size estimates)
 plotIPM_basicOutputs(MCMC.samples = IPM.out,
-                     nim.data = input.data$nim.data,
+                     nim.data = input.data$IPM.data,
+                     nim.constants = input.data$IPM.constants,
                      Amax = Amax, Tmax = Tmax, minYear = minYear)
 
 ## Plot covariate relationships

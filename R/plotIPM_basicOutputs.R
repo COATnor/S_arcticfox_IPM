@@ -2,6 +2,7 @@
 #'
 #' @param MCMC.samples an mcmc.list containing the output of the fitted IPM.  
 #' @param nim.data a list containing the input data for the model. 
+#' @param nim.constants a list containing the input constants for the model. 
 #' @param Amax integer. Number of age classes. 
 #' @param Tmax integer. Number of years in the analysis.
 #' @param minYear integer. First year in the analysis. 
@@ -15,26 +16,64 @@
 #'
 #' @examples
 
-plotIPM_basicOutputs <- function(MCMC.samples, nim.data, Amax, Tmax, minYear, logN = FALSE){
+plotIPM_basicOutputs <- function(MCMC.samples, nim.data, nim.constants,
+                                 Amax, Tmax, minYear, logN = FALSE){
   
   #-------------------#
   # Data reformatting #
   #-------------------#
   
+  ## Convert samples to matrix
+  out.mat <- as.matrix(MCMC.samples)
+  
+  ## Calculate average immigration rate (immigrants/local recruit)
+  Mu.immR <- rowMeans(out.mat[, paste0("Imm[", 2:Tmax, "]")]/out.mat[, paste0("R.tot[", 2:Tmax, "]")])
+  out.mat <- cbind(out.mat, Mu.immR)
+  colnames(out.mat)[ncol(out.mat)] < "Mu.immR"
+  
+  ## Calculate yearly immigration rate (immigrants/local recruits)
+  for(t in 2:Tmax){
+    immR <- out.mat[, paste0("Imm[", t, "]")]/out.mat[, paste0("R.tot[", t, "]")]
+    out.mat <- cbind(out.mat, immR)
+    colnames(out.mat)[ncol(out.mat)] <- paste0("immR[", t, "]")
+  }
+
+  ## Calculate yearly survival -- if not present
+  if(!("S[1, 1]" %in% colnames(out.mat))){
+    for(t in 1:(Tmax-1)){
+      Sa <- exp(- (out.mat[, paste0("mH[", 1:Amax, ", ", t, "]")] + out.mat[, paste0("mO[", 1:Amax, ", ", t, "]")]))
+      out.mat <- cbind(out.mat, Sa)
+      colnames(out.mat)[(ncol(out.mat) - Amax + 1):ncol(out.mat)] <- paste0("S[", 1:Amax, ", ", t, "]")
+    }
+  }
+  
   ## Reformat posterior samples as longitudinal dataframe
-  results <- as.matrix(MCMC.samples) %>%
+  results <- out.mat %>%
     as.data.frame() %>%
-    dplyr::mutate(`Mu.S[1]` = exp(-(`Mu.mH[1]` + `Mu.mO[1]`)),
-                  `Mu.S[2]` = exp(-(`Mu.mH[2]` + `Mu.mO[2]`)),
-                  `Mu.S[3]` = exp(-(`Mu.mH[3]` + `Mu.mO[3]`)),
-                  `Mu.S[4]` = exp(-(`Mu.mH[4]` + `Mu.mO[4]`)),
-                  `Mu.S[5]` = exp(-(`Mu.mH[5]` + `Mu.mO[5]`)),
-                  `Mu.Ss[1]` = exp(-(`Mu.mHs[1]`)),
-                  `Mu.Ss[2]` = exp(-(`Mu.mHs[2]`)),
-                  `Mu.Ss[3]` = exp(-(`Mu.mHs[3]`)),
-                  `Mu.Ss[4]` = exp(-(`Mu.mHs[4]`)),
-                  `Mu.Ss[5]` = exp(-(`Mu.mHs[5]`)),
-                  SampleID = 1:nrow(as.matrix(MCMC.samples))) %>%
+    dplyr::mutate(
+      
+      # Calculate average survival probabilities
+      `Mu.S[1]` = exp(-(`Mu.mH[1]` + `Mu.mO[1]`)),
+      `Mu.S[2]` = exp(-(`Mu.mH[2]` + `Mu.mO[2]`)),
+      `Mu.S[3]` = exp(-(`Mu.mH[3]` + `Mu.mO[3]`)),
+      `Mu.S[4]` = exp(-(`Mu.mH[4]` + `Mu.mO[4]`)),
+      `Mu.S[5]` = exp(-(`Mu.mH[5]` + `Mu.mO[5]`)),
+      
+      # Calculate average pregnancy rates
+      `Mu.Psi[2]` = par.a*plogis(par.b*(par.c - 2)),
+      `Mu.Psi[3]` = par.a*plogis(par.b*(par.c - 3)),
+      `Mu.Psi[4]` = par.a*plogis(par.b*(par.c - 4)),
+      `Mu.Psi[5]` = par.a*plogis(par.b*(par.c - 5)),
+      
+      # Calculate average litter sizes
+      `Mu.rho[2]` = exp(log(mean.rho) + a.eff1*(2)),
+      `Mu.rho[3]` = exp(log(mean.rho) + a.eff1*(3)),
+      `Mu.rho[4]` = exp(log(mean.rho) + a.eff1*(4)),
+      `Mu.rho[5]` = exp(log(mean.rho) + a.eff1*(5)),
+      
+       # Add sample ID          
+       SampleID = 1:nrow(as.matrix(MCMC.samples))) %>%
+    
     tidyr::pivot_longer(cols = -SampleID) %>%
     dplyr::rename(Parameter = name,
                   Value = value)
@@ -112,7 +151,7 @@ plotIPM_basicOutputs <- function(MCMC.samples, nim.data, Amax, Tmax, minYear, lo
   ## Define plot colors
   plot.colors.param <- c("#047993FF", "#005F94FF", paletteer::paletteer_c("grDevices::Temps", 6))
   plot.colors.age <- paletteer::paletteer_dynamic("cartography::harmo.pal", Amax)
-  
+  plot.colors.lifestage <- viridis::viridis(7)[c(1,5)]
   
   #-------------------------------------------#
   # Visualizations of posterior distributions #
@@ -121,30 +160,36 @@ plotIPM_basicOutputs <- function(MCMC.samples, nim.data, Amax, Tmax, minYear, lo
   ## Age-specific survival and mortality
   
   # Survival panel
-  S.labs <- c("Annual survival (Oct-Jun)", "Summer survival (Jul-Sep)")
-  names(S.labs) <- c("Mu.S", "Mu.Ss")
+  S.labs <- c("Annual survival")
+  names(S.labs) <- c("Mu.S")
   
   p.S_age <- results %>% 
-    dplyr::filter(ParamName %in% c("Mu.S", "Mu.Ss")) %>%
+    dplyr::filter(ParamName == "Mu.S") %>%
+    dplyr::filter(Age %in% c(0, 1)) %>%
+    dplyr::mutate(Age = ifelse(Age == 0, "Juvenile", "Adult (1+)")) %>%
     ggplot(aes(x = Value, group = Age)) + 
-    geom_density(aes(y = after_stat(scaled), color = Age, fill = Age), alpha = 0.5) + 
-    scale_color_manual(values = plot.colors.age) + 
-    scale_fill_manual(values = plot.colors.age) + 
+    #geom_density(aes(y = after_stat(scaled), color = Age, fill = Age), alpha = 0.5) + 
+    geom_density(aes(color = Age, fill = Age), alpha = 0.3) + 
+    scale_color_manual(values = plot.colors.lifestage) + 
+    scale_fill_manual(values = plot.colors.lifestage) + 
     ylab("Density") +
     facet_wrap(~ ParamName, ncol = 1, scales = "free_y", labeller = labeller(ParamName = S.labs)) + 
     theme_bw() + theme(panel.grid = element_blank(), axis.title.x = element_blank(), legend.position = "none")
   
   # Mortality panel
-  m.labs <- c("Harvest mortality (Oct-Jun)", "Natural mortality (Oct-Jun)", "Harvest mortality (Jul-Sep)")
-  names(m.labs) <- c("Mu.mH", "Mu.mO", "Mu.mHs")
+  m.labs <- c("Harvest mortality", "Natural mortality")
+  names(m.labs) <- c("Mu.mH", "Mu.mO")
   
   p.m_age <- results %>% 
-    dplyr::filter(ParamName %in% c("Mu.mHs", "Mu.mH", "Mu.mO") & Value < 2) %>%
-    dplyr::mutate(ParamName = factor(ParamName, levels = c("Mu.mO", "Mu.mH", "Mu.mHs"))) %>%
+    dplyr::filter(ParamName %in% c("Mu.mH", "Mu.mO") & Value < 2) %>%
+    dplyr::filter(Age %in% c(0, 1)) %>%
+    dplyr::mutate(Age = ifelse(Age == 0, "Juvenile", "Adult (1+)")) %>%
+    dplyr::mutate(ParamName = factor(ParamName, levels = c("Mu.mO", "Mu.mH"))) %>%
     ggplot(aes(x = Value, group = Age)) + 
-    geom_density(aes(y = after_stat(scaled), color = Age, fill = Age), alpha = 0.5) + 
-    scale_color_manual(values = plot.colors.age) + 
-    scale_fill_manual(values = plot.colors.age) + 
+    #geom_density(aes(y = after_stat(scaled), color = Age, fill = Age), alpha = 0.5) + 
+    geom_density(aes(color = Age, fill = Age), alpha = 0.3) + 
+    scale_color_manual(values = plot.colors.lifestage) + 
+    scale_fill_manual(values = plot.colors.lifestage) + 
     facet_wrap(~ ParamName, ncol = 1, scales = "free_y", labeller = labeller(ParamName = m.labs)) + 
     theme_bw() + theme(panel.grid = element_blank(), axis.title = element_blank())
   
@@ -181,98 +226,33 @@ plotIPM_basicOutputs <- function(MCMC.samples, nim.data, Amax, Tmax, minYear, lo
   
   # Population size panel
   p.N_time <- results.sum %>%
-    dplyr::filter(ParamName == "N.tot" & Year < minYear+Tmax & Year > minYear) %>%
+    dplyr::filter(ParamName == "N.tot" & Year <= minYear+Tmax & Year >= minYear) %>%
     ggplot(aes(x = Year)) + 
-    geom_line(aes(y = median), color = "#4D004B") + 
-    geom_ribbon(aes(ymin = lCI, ymax = uCI), fill = "#4D004B", alpha = 0.5) + 
+    geom_line(aes(y = median), color = "#5C566B") + 
+    geom_ribbon(aes(ymin = lCI, ymax = uCI), fill = "#5C566B", alpha = 0.5) + 
     geom_label(label="Period                               ", x=2006.1,y=800,label.padding = unit(0.55, "lines"), # Rectangle size around label
                label.size = NA, color = "black",fill="white", size = 4)+
     geom_label(label="June (post-breeding census)", x=2006.1,y=740,label.padding = unit(0.55, "lines"), # Rectangle size around label
                label.size = NA, color = "black",fill="white", size = 3.5)+
     scale_x_continuous(limits = c(minYear, minYear+Tmax), breaks = c(minYear:(minYear+Tmax)), labels = c(minYear:(minYear+Tmax))) + 
     ylab("Population size (females)") + 
-    theme_bw() + theme(panel.grid.minor = element_blank(), panel.grid.major.y = element_blank(), axis.text.x = element_blank(), axis.title.x = element_blank())
+    theme_bw() + theme(panel.grid.minor = element_blank(), panel.grid.major.y = element_blank(),
+                       axis.text.x = element_text(angle = 45, vjust = 0.5))
   
   # Harvest count panel
-  p.H_time <- data.frame(Hcount = c(colSums(nim.data$C_w)/nim.data$pData_w, colSums(nim.data$C_s)/nim.data$pData_s), 
-                         Year = c(as.numeric(colnames(nim.data$C_w)), as.numeric(colnames(nim.data$C_s))),
-                         Period = c(rep("Oct-May", ncol(nim.data$C_w)), rep("Jul-Sep", ncol(nim.data$C_s)))) %>%
+  p.H_time <- data.frame(Hcount = colSums(nim.data$C)/(nim.constants$pAgeSex*nim.constants$pLoc), 
+                         Year = as.integer(sub("-.*", "", colnames(nim.data$C)))) %>%
     dplyr::mutate(Year_offset = Year + 0.5) %>% 
-    ggplot(aes(x = Year_offset, y = Hcount, group = Period)) +
-    geom_bar(aes(fill = Period), stat = "identity", position = "dodge") + 
+    ggplot(aes(x = Year_offset, y = Hcount)) +
+    geom_bar(stat = "identity", position = "dodge", fill = viridis::viridis(3)[2]) + 
     scale_x_continuous(breaks = c(minYear:(minYear+Tmax)), labels = c(minYear:(minYear+Tmax))) + 
-    scale_fill_manual(values = c("#BED68AFF", "#005F94FF")) + 
     ylab("# Harvested (females)") + 
     theme_bw() + theme(panel.grid.minor = element_blank(), panel.grid.major.y = element_blank(), 
-                       axis.text.x = element_blank(), axis.title.x = element_blank(),
-                       legend.position = c(0.1, 0.7))
-  
-  # Environmental covariates panel (Not very pretty coding but it works..)
-  #  making a dataframe of what I want to plot, I have to add time manually because its not in input.data
-  forplot <- data.frame(
-    rodent_wint       = nim.data$RodentAbundance[2:length(nim.data$RodentAbundance)], #because the first year is 2004 winter, which is NA, remove it so they are all the same length (19 rows).
-    rodent_wint_time  = seq(as.Date(paste0(minYear,"-07-01")), as.Date(paste0(minYear+Tmax,"-07-01")), by="+1 year"), #because no rodent yearinfo in input data i had to do this manually...
-    rodent_fall       = nim.data$RodentAbundance2,                                        # specific dates make sure that the bars and point arrive in approximately the right time in the year, because the year line is defined as june in the pop size plot
-    rodent_fall_time  = seq(as.Date(paste0(minYear,"-04-15")), as.Date(paste0(minYear+Tmax,"-04-15")), by="+1 year")
-  )
-  
-  
-  #I had trouble making a legend so i found this workaround to make a manual one
-  dummy_guide <- function(
-    labels = NULL,  
-    ..., 
-    title = NULL, 
-    key   = draw_key_point,
-    guide_args = list()
-  ) {
-    # Capture arguments
-    aesthetics <- list(...)
-    n <- max(lengths(aesthetics), 0)
-    labels <- labels %||%  seq_len(n)
-    
-    # Overrule the alpha = 0 that we use to hide the points
-    aesthetics$alpha <- aesthetics$alpha %||% rep(1, n)
-    
-    # Construct guide
-    guide_args$override.aes <- guide_args$override.aes %||% aesthetics
-    guide <- do.call(guide_legend, guide_args)
-    
-    # Allow dummy aesthetic
-    update_geom_defaults("point", list(dummy = "x"))
-    
-    dummy_geom <- geom_point(
-      data = data.frame(x = as.Date(rep(Inf, n)), y = rep(Inf, n), #here I added as.Date because our x axis is a date... otherwise error
-                        dummy = factor(labels)),
-      aes(x, y, dummy = dummy), alpha = 0, key_glyph = key
-    )
-    dummy_scale <- discrete_scale(
-      "dummy", "dummy_scale", palette = scales::identity_pal(), name = title,
-      guide = guide
-    )
-    list(dummy_geom, dummy_scale)
-  }
-  
-  
-  p.E_time <- ggplot(forplot)  +  
-    geom_line(aes(x=rodent_wint_time, y=rodent_wint),stat="identity",color="#005F94FF", linewidth=1)+
-    geom_line(aes(x=rodent_fall_time, y=rodent_fall),stat="identity",color="#CF597EFF", linewidth=1)+
-    labs(x="Year",y="Environmental covariates (scaled)")+ 
-    scale_x_date(date_breaks = "1 year", date_labels = "%Y", minor_breaks =NULL, limits = c(as.Date(paste0(minYear-1,"-12-31")), as.Date(paste0(minYear+Tmax-1,"-12-01"))))+ #Here you would also have to edit the date range manually..
-    geom_hline(yintercept = 0, color = "grey70")+
-    dummy_guide(
-      labels = c("Rodent abundance autumn larger scale","Rodent abundance winter Varanger"), 
-      fill   = c("#CF597EFF", "#005F94FF"),
-      colour = NA,
-      key = draw_key_polygon) +
-    theme_bw() + theme(panel.grid.minor = element_blank(), panel.grid.major.y = element_blank(), 
-                       axis.text.x = element_text(angle = 45, vjust = 0.5),
-                       legend.position = c(0.83, 0.78),
-                       legend.key.size = unit(0.35, 'cm'))
-  
-  
+                       axis.text.x = element_blank(), axis.title.x = element_blank())
+
   # Combined panel
-  pdf("Plots/ParamTime_PopSize.pdf", width = 9, height = 8)
-  print(p.H_time / p.N_time / p.E_time + plot_layout(heights = c(0.4, 1, 0.4))) 
+  pdf("Plots/ParamTime_PopSize.pdf", width = 9, height = 6)
+  print(p.H_time / p.N_time + plot_layout(heights = c(0.4, 1))) 
   dev.off()
 
   
@@ -325,15 +305,48 @@ plotIPM_basicOutputs <- function(MCMC.samples, nim.data, Amax, Tmax, minYear, lo
   dev.off()
   
   
-  ## Vital rates over time
+  ## Survival and mortality rates over time
+  results.sum.SM <- results.sum %>%
+    dplyr::filter(ParamName %in% c("S", "mH", "mO") & Year <= minYear+Tmax) %>%
+    dplyr::mutate(ParamName = factor(ParamName, levels = c("S", "mH", "mO")))
+  
+  SM.labs <- c("Annual survival", "Harvest mortality", "Natural mortality")
+  
+  names(VR.labs) <- c("S", "mH", "mO")
+  
+  p.SM_time <- results.sum.SM %>%
+    dplyr::mutate(Age = ifelse(Age == 0, "Juvenile", "Adult (1+)")) %>%
+    ggplot(aes(x = Year, group = Age)) + 
+    geom_line(aes(y = median, color = Age)) + 
+    geom_ribbon(aes(ymin = lCI, ymax = uCI, fill = Age), alpha = 0.3) + 
+    scale_color_manual(values = plot.colors.lifestage) +
+    scale_fill_manual(values = plot.colors.lifestage) +
+    scale_x_continuous(breaks = c(minYear:(minYear+Tmax-1)), labels = c(minYear:(minYear+Tmax-1))) + 
+    ylab("Estimate") + 
+    facet_wrap(~ ParamName, ncol = 1, scales = "free_y", labeller = labeller(ParamName = VR.labs)) + 
+    theme_bw() + theme(panel.grid.minor = element_blank(), panel.grid.major.y = element_blank(), 
+                       axis.text.x = element_text(angle = 45, vjust = 0.5), 
+                       legend.position = "inside",
+                       legend.position.inside = c(0.93, 0.63),
+                       legend.justification = c(1, 1),
+                       legend.background = element_rect(fill = "white", colour = NA))
+  
+  
+  pdf("Plots/ParamTime_Survival&Mortality.pdf", width = 7, height = 7)
+  print(p.SM_time) 
+  dev.off()
+  
+  ## Reproductive and immigration rates over time
   results.sum.VR <- results.sum %>%
-    dplyr::filter(ParamName %in% c("S", "mH", "mO", "Psi", "rho", "mHs", "immR") & Year < minYear+Tmax & Age %in% c(NA, 1)) %>%
-    dplyr::mutate(ParamName = factor(ParamName, levels = c("S", "mH", "mO", "Psi", "rho", "mHs", "immR"))) %>%
+    dplyr::filter(ParamName %in% c("Psi", "rho", "m0t", "immR") & Year <= minYear+Tmax & Age %in% c(NA, 2)) %>%
+    dplyr::mutate(ParamName = factor(ParamName, levels = c("Psi", "m0t", "rho", "immR"))) %>%
     dplyr::filter(!(ParamName == "mHs" & Year == minYear))
   
-  VR.labs <- c("Annual survival", "Winter harvest mortality", "Natural mortality", "Pregnancy rate (1 year old)", "Fetus number (1 year old)", "Summer harvest mortality", "Immigration rate")
-  names(VR.labs) <- c("S", "mH", "mO", "Psi", "rho", "mHs", "immR")
-  VR.cols <- c(plot.colors.param[1:5], "#785F94", plot.colors.param[7])
+  VR.labs <- c("Pregnancy rate (2 year old)", "Fetus number (2 year old)", "Denning mortality",
+               "Immigration rate")
+  names(VR.labs) <- c("Psi", "rho", "m0t", "immR")
+  VR.cols <- plot.colors.param[4:7]
+  
   
   p.VRs_time <- results.sum.VR %>%
     ggplot(aes(x = Year, group = ParamName)) + 
@@ -348,7 +361,7 @@ plotIPM_basicOutputs <- function(MCMC.samples, nim.data, Amax, Tmax, minYear, lo
                        axis.text.x = element_text(angle = 45, vjust = 0.5), legend.position = "none")
   
   
-  pdf("Plots/ParamTime_VitalRates.pdf", width = 7, height = 10)
+  pdf("Plots/ParamTime_Reproduction&Immigration.pdf", width = 7, height = 7)
   print(p.VRs_time) 
   dev.off()
   
