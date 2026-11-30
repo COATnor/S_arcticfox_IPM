@@ -1,7 +1,7 @@
-#' Loading and reformatting den survey data
+#' Format and collate den survey data
 #'
-#' @param datapath character string with the path to the file containing the
-#' data. 
+#' @param denS.data.raw list containing data frame with den survey data
+#' downloaded from COAT data portal.
 #' @param minYear integer. The first year to consider in the analyses. 
 #' @param maxYear integer. The last year to consider in the analyses.'
 #' 
@@ -11,24 +11,34 @@
 #'
 #' @examples
 #' 
-wrangleData_denS <- function(datapath, minYear, maxYear){
+wrangleData_denS <- function(denS.data.raw, minYear, maxYear){
   
-  ## Load data file
-  denData <- readr::read_csv(datapath)
+  ## Identify core area and main dens
+  denData <- denS.data.raw[[1]] %>%
+    dplyr::mutate(
+      CoreArea = ifelse(sn_subregion == "nordenskioldland", 1, 0),
+      MainDen = ifelse(v_den_type %in% c("natal", "natal_secondary"), 1, 0)
+    )
   
   ## Remove non-core area and secondary dens
   denS <- denData %>%
     dplyr::filter(CoreArea == 1 & MainDen == 1)
   
-  ## Transform data into longitudinal format
-  year_cols_idx <- grep("^(19|20)[0-9]{2}$", names(denS))
-  year_cols_names <- colnames(denS)[year_cols_idx]
-  
+  ## Data are already longitudinal; retain and rename relevant columns
   denS2 <- denS %>%
-    dplyr::select(ID, dplyr::all_of(year_cols_names)) %>%
-    reshape2::melt(id.vars = c("ID"), measure.vars = year_cols_names) %>%
-    dplyr::rename(Year = "variable", NoPups = "value")
-
+    dplyr::transmute(
+      ID = as.character(sn_site),
+      Year = t_year,
+      NoPups = v_cubs
+    ) %>%
+    dplyr::arrange(Year, ID)
+  
+  ## Check that each retained den-year combination is unique
+  if (anyDuplicated(denS2[c("ID", "Year")]) > 0) {
+    stop("Duplicate den-year combinations in filtered den survey data.",
+         call. = FALSE)
+  }
+  
   ## Add info on breeding activity and monitoring
   denS2 <- denS2 %>%
     dplyr::mutate(Year = as.numeric(as.character(Year)),
@@ -60,6 +70,6 @@ wrangleData_denS <- function(datapath, minYear, maxYear){
               NoPups = denS_pups$NoPups, 
               DS_year = denS_pups$time, 
               X3 = nrow(denS_pups),
-              k.Dens = nrow(denS)))
+              k.Dens = length(unique(denS$sn_site))))
   
 }

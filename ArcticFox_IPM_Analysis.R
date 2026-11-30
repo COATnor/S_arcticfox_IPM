@@ -138,7 +138,7 @@ denS.data.raw <- downloadData_COAT(COAT_key = COAT_key,
                                    COATdataset.name = denSurvey.dataset.name,
                                    COATdataset.version = denSurvey.dataset.version)
 ## Prepare den survey data
-denS.data <- wrangleData_denS(datapath = denSurvey.data.path,
+denS.data <- wrangleData_denS(denS.data.raw = denS.data.raw ,
                               minYear = minYear,
                               maxYear = minYear + Tmax - 1)
 
