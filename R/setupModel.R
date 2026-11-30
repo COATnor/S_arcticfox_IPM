@@ -44,7 +44,7 @@ setupModel <- function(modelCode,
     "N.tot", "N", "R.tot", "B.tot", "B", "meanLS", 
     "avgImm", "sigma.Imm", "Imm", "ImmT", 
     "epsilon.mH", "epsilon.mO", "epsilon.m0", "epsilon.Psi", "epsilon.rho",
-    "m0t", "mH", "mO", "Psi", "rho",
+    "m0t", "S", "mH", "mO", "Psi", "rho",
     "u.Dens")
   
   ## Add additional parameters to monitor depending on model version
