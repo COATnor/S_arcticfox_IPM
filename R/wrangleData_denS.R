@@ -57,6 +57,28 @@ wrangleData_denS <- function(denS.data.raw, minYear, maxYear){
                      NoOcc = sum(Breeding, na.rm = TRUE),
                      MeanNoPups = mean(NoPups, na.rm = TRUE))
   
+  ## Check for missing years in the analysis period
+  missing_years <- setdiff(seq(minYear, maxYear), denS_sum$Year)
+  
+  if (length(missing_years) > 0) {
+    warning(
+      paste0(
+        "Den survey data missing for the following year(s): ",
+        paste(missing_years, collapse = ", "),
+        ". NoOcc and NoMon set to 0 for these years."
+      ),
+      call. = FALSE
+    )
+  }
+  
+  ## Ensure that all years in the analysis period are represented
+  denS_sum <- denS_sum %>%
+    tidyr::complete(
+      Year = seq(minYear, maxYear),
+      fill = list(TotMon = 0, NoOcc = 0)
+    ) %>%
+    dplyr::arrange(Year)
+  
   ## Collate data on number of pups observed
   denS_pups <- denS2 %>%
     dplyr::filter(NoPups > 0) %>%
