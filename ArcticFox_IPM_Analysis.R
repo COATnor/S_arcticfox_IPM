@@ -414,8 +414,13 @@ compareModels(Amax = Amax,
 IPM.out <- readRDS("ArcticFoxIPM_newSetup_localData2.rds")
 input.data <- readRDS("inputData_formatted_old.rds")
 
+
+## Process posterior samples
+post.data <- processPosteriorSamples(MCMC.samples = IPM.out,
+                                     Amax = Amax, Tmax = Tmax, minYear = minYear)
+
 ## Plot basic IPM outputs (vital rate & population size estimates)
-plotIPM_basicOutputs(MCMC.samples = IPM.out,
+plotIPM_basicOutputs(post.data = post.data,
                      nim.data = input.data$IPM.data,
                      nim.constants = input.data$IPM.constants,
                      Amax = Amax, Tmax = Tmax, minYear = minYear)

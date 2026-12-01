@@ -1,6 +1,7 @@
 #' Plot vital rate and population-level estimated from IPM
 #'
-#' @param MCMC.samples an mcmc.list containing the output of the fitted IPM.  
+#' @param post.data a list containing raw and summarized posterior samples from
+#' the fitted IPM. Output of processPosteriorSamples().
 #' @param nim.data a list containing the input data for the model. 
 #' @param nim.constants a list containing the input constants for the model. 
 #' @param Amax integer. Number of age classes. 
@@ -10,128 +11,21 @@
 #' breeding population sizes, numbers of local recruits and immigrants) on the
 #' log- instead of natural scale. This makes sense with simulated scenarios. 
 #'
-#' @returna character vector of plot names. The plots themselves are saved
+#' @return character vector of plot names. The plots themselves are saved
 #' as pdf's in the subfolder "Plots".
 #' @export
 #'
 #' @examples
 
-plotIPM_basicOutputs <- function(MCMC.samples, nim.data, nim.constants,
+plotIPM_basicOutputs <- function(post.data, nim.data, nim.constants,
                                  Amax, Tmax, minYear, logN = FALSE){
   
-  #-------------------#
-  # Data reformatting #
-  #-------------------#
-  
-  ## Convert samples to matrix
-  out.mat <- as.matrix(MCMC.samples)
-  
-  ## Calculate average immigration rate (immigrants/local recruit)
-  Mu.immR <- rowMeans(out.mat[, paste0("Imm[", 2:Tmax, "]")]/out.mat[, paste0("R.tot[", 2:Tmax, "]")])
-  out.mat <- cbind(out.mat, Mu.immR)
-  colnames(out.mat)[ncol(out.mat)] < "Mu.immR"
-  
-  ## Calculate yearly immigration rate (immigrants/local recruits)
-  for(t in 2:Tmax){
-    immR <- out.mat[, paste0("Imm[", t, "]")]/out.mat[, paste0("R.tot[", t, "]")]
-    out.mat <- cbind(out.mat, immR)
-    colnames(out.mat)[ncol(out.mat)] <- paste0("immR[", t, "]")
-  }
 
-  ## Calculate yearly survival -- if not present
-  if(!("S[1, 1]" %in% colnames(out.mat))){
-    for(t in 1:(Tmax-1)){
-      Sa <- exp(- (out.mat[, paste0("mH[", 1:Amax, ", ", t, "]")] + out.mat[, paste0("mO[", 1:Amax, ", ", t, "]")]))
-      out.mat <- cbind(out.mat, Sa)
-      colnames(out.mat)[(ncol(out.mat) - Amax + 1):ncol(out.mat)] <- paste0("S[", 1:Amax, ", ", t, "]")
-    }
-  }
-  
-  ## Reformat posterior samples as longitudinal dataframe
-  results <- out.mat %>%
-    as.data.frame() %>%
-    dplyr::mutate(
-      
-      # Calculate average survival probabilities
-      `Mu.S[1]` = exp(-(`Mu.mH[1]` + `Mu.mO[1]`)),
-      `Mu.S[2]` = exp(-(`Mu.mH[2]` + `Mu.mO[2]`)),
-      `Mu.S[3]` = exp(-(`Mu.mH[3]` + `Mu.mO[3]`)),
-      `Mu.S[4]` = exp(-(`Mu.mH[4]` + `Mu.mO[4]`)),
-      `Mu.S[5]` = exp(-(`Mu.mH[5]` + `Mu.mO[5]`)),
-      
-      # Calculate average pregnancy rates
-      `Mu.Psi[2]` = par.a*plogis(par.b*(par.c - 2)),
-      `Mu.Psi[3]` = par.a*plogis(par.b*(par.c - 3)),
-      `Mu.Psi[4]` = par.a*plogis(par.b*(par.c - 4)),
-      `Mu.Psi[5]` = par.a*plogis(par.b*(par.c - 5)),
-      
-      # Calculate average litter sizes
-      `Mu.rho[2]` = exp(log(mean.rho) + a.eff1*(2)),
-      `Mu.rho[3]` = exp(log(mean.rho) + a.eff1*(3)),
-      `Mu.rho[4]` = exp(log(mean.rho) + a.eff1*(4)),
-      `Mu.rho[5]` = exp(log(mean.rho) + a.eff1*(5)),
-      
-       # Add sample ID          
-       SampleID = 1:nrow(as.matrix(MCMC.samples))) %>%
+  ## Unpack posterior sample data objects
+  results <- post.data$sampleData
+  results.sum <- post.data$sampleSummaryData
+  results.pp <- post.data$sampleSummaryData_pp
     
-    tidyr::pivot_longer(cols = -SampleID) %>%
-    dplyr::rename(Parameter = name,
-                  Value = value)
-  
-  ## Extract and add age and year information
-  idx.data <- data.frame(cbind(unique(results$Parameter), stringr::str_extract_all(unique(results$Parameter), pattern = "\\d+", simplify = TRUE))) %>%
-    dplyr::rename("Parameter" = "X1",
-                  "Idx1" = "X2", 
-                  "Idx2" = "X3") %>%
-    
-    dplyr::mutate(Idx1 = as.numeric(ifelse(Idx1 %in% c("", 0), NA, Idx1)),
-                  Idx2 = as.numeric(ifelse(Idx2 %in% c("", 0), NA, Idx2)),
-                  YearIdx = dplyr::case_when(!is.na(Idx2) ~ Idx2,
-                                             !is.na(Idx1) & !grepl("Mu", Parameter) ~ Idx1),
-                  AgeIdx = dplyr::case_when(!is.na(Idx2) ~ Idx1, 
-                                            !is.na(Idx1) & grepl("Mu", Parameter) ~ Idx1),
-                  Year = YearIdx + minYear - 1,
-                  Age = ifelse(AgeIdx == Amax, paste0(Amax-1, "+"), AgeIdx-1),
-                  ParamName = stringr::word(Parameter, 1, sep = "\\["))
-  
-  
-  results <- results %>%
-    dplyr::left_join(idx.data, by = "Parameter")
-  
-  
-  ## Make dataframe of posterior summaries
-  results.sum <- results %>%
-    dplyr::group_by(Parameter, Year, Age, ParamName) %>%
-    dplyr::summarise(median = median(Value, na.rm = TRUE),
-                     lCI = quantile(Value, probs = 0.025, na.rm = TRUE),
-                     uCI = quantile(Value, probs = 0.975, na.rm = TRUE),
-                     .groups = "keep") %>%
-    dplyr::ungroup()
-  
-  ## Make dataframe containing population proportions
-  Ntot.data <- results %>%
-    dplyr::filter(ParamName == "N.tot") %>%
-    dplyr::select(SampleID, Value, Year) %>%
-    dplyr::rename(Ntot = Value)
-  
-  Btot.data <- results %>%
-    dplyr::filter(ParamName == "B.tot") %>%
-    dplyr::select(SampleID, Value, Year) %>%
-    dplyr::rename(Btot = Value)
-  
-  results.pp <- results %>%
-    dplyr::filter(ParamName %in% c("B", "N")) %>%
-    dplyr::left_join(Ntot.data, by = c("Year", "SampleID")) %>%
-    dplyr::left_join(Btot.data, by = c("Year", "SampleID")) %>%
-    dplyr::mutate(prop = dplyr::case_when(ParamName == "N" ~ Value / Ntot,
-                                          ParamName == "B" ~ Value / Btot)) %>%
-    dplyr::group_by(Parameter, Year, Age, ParamName) %>%
-    dplyr::summarise(median = median(prop, na.rm = TRUE),
-                     lCI = quantile(prop, probs = 0.025, na.rm = TRUE),
-                     uCI = quantile(prop, probs = 0.975, na.rm = TRUE),
-                     .groups = "keep") %>%
-    dplyr::ungroup()
-  
   ## Optional: convert population-level quantities to log scale
   if(logN){
     suppressWarnings(
