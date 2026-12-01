@@ -206,7 +206,7 @@ plotIPM_basicOutputs <- function(post.data, nim.data, nim.constants,
   
   SM.labs <- c("Annual survival", "Harvest mortality", "Natural mortality")
   
-  names(VR.labs) <- c("S", "mH", "mO")
+  names(SM.labs) <- c("S", "mH", "mO")
   
   p.SM_time <- results.sum.SM %>%
     dplyr::mutate(Age = ifelse(Age == 0, "Juvenile", "Adult (1+)")) %>%
@@ -217,7 +217,7 @@ plotIPM_basicOutputs <- function(post.data, nim.data, nim.constants,
     scale_fill_manual(values = plot.colors.lifestage) +
     scale_x_continuous(breaks = c(minYear:(minYear+Tmax-1)), labels = c(minYear:(minYear+Tmax-1))) + 
     ylab("Estimate") + 
-    facet_wrap(~ ParamName, ncol = 1, scales = "free_y", labeller = labeller(ParamName = VR.labs)) + 
+    facet_wrap(~ ParamName, ncol = 1, scales = "free_y", labeller = labeller(ParamName = SM.labs)) + 
     theme_bw() + theme(panel.grid.minor = element_blank(), panel.grid.major.y = element_blank(), 
                        axis.text.x = element_text(angle = 45, vjust = 0.5), 
                        legend.position = "inside",
