@@ -14,7 +14,7 @@ options(tibble.width = Inf)
 # 0) SETUP #
 #**********#
 
-## Set seed
+## Set seed for pipeline execution
 mySeed <- 10
 
 ## Set general parameters
