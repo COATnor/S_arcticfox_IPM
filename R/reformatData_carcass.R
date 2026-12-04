@@ -1,10 +1,11 @@
-#' Reformat the carcass data to make Age at harvest matrix & P1var (nr of embryos/scars) & P2var (breeding or not breeding)
+#' Reformat carcass data to make Age-at-harvest matrix & P1var (nr of embryos/scars) & P2var (breeding or not breeding)
 #'
 #' @param Amax  integer. Number of age classes to consider in analyses.
 #' @param minYear  integer. First year to consider in analyses.
 #' @param maxYear  integer. Last year to consider in analyses.
 #' @param area_selection a vector of study-area sub-area names to consider in the analyses. Currently, only "Advent-/Sassendalen" is supported.
-#' @param carcass.dataset.raw dataframe containing the arctic fox carcass dataset.
+#' @param carcass.dataset.raw list containing data frame with carcass examination
+#' data downloaded from COAT data portal.
 #'
 #' @return a list containing the age-at-harvest matrix and dataframes with embryo count (P1var) and placental scar presence-absence (P2var) data.
 #' @export
@@ -19,7 +20,14 @@ reformatData_carcass <- function (Amax, minYear, maxYear,
   # CONSOLIDATION & FILTERING #
   #---------------------------#
   
-  carcass.data <- carcass.data.raw 
+  ## Rename columns in COAT dataset
+  carcass.data <- carcass.data.raw[[1]] %>%
+    dplyr::rename(Trapseason = t_hunting_season,
+                  Life_stage = v_life_stage,
+                  Tooth = v_age_tooth,
+                  Sex = v_sex,
+                  Core_area = sn_core_area,
+                  Placental_scar = v_nb_placental_scars)
   
   ## Check for and drop any entries with unknown trapping season
   if(any(is.na(carcass.data$Trapseason))){
@@ -30,8 +38,8 @@ reformatData_carcass <- function (Amax, minYear, maxYear,
   
   ## Subset data to time period of interest
   carcass.data <- carcass.data %>%
-    dplyr::mutate(seasonStart_yr = as.numeric(stringr::str_split_i(Trapseason, pattern = "-", i = 1)),
-                  seasonEnd_yr = as.numeric(stringr::str_split_i(Trapseason, pattern = "-", i = 2))) %>%
+    dplyr::mutate(seasonStart_yr = as.numeric(stringr::str_split_i(Trapseason, pattern = "_", i = 1)),
+                  seasonEnd_yr = as.numeric(stringr::str_split_i(Trapseason, pattern = "_", i = 2))) %>%
     dplyr::filter(seasonStart_yr >= minYear & seasonEnd_yr <= maxYear)
   
   ## Add integer trapping session
@@ -44,8 +52,7 @@ reformatData_carcass <- function (Amax, minYear, maxYear,
       
       # Assign age = 1 to individuals noted as juveniles or with baby teeth
       Age = dplyr::case_when(Life_stage == "juvenile" & is.na(Tooth) ~ 1,
-                             Tooth == "1 (0) åpen pulpa" ~ 1, # NOTE: With new versions of data, we need to double-check that there are no "new" spellings of this information
-                             TRUE ~ as.numeric(Tooth)),
+                             TRUE ~ Tooth),
       
       ## Collapse ages 5 and up into one age class
       AgeClass = ifelse(Age >= Amax, Amax, Age)
@@ -53,15 +60,15 @@ reformatData_carcass <- function (Amax, minYear, maxYear,
   
   ## Drop males
   carcass.dataF <- carcass.data %>%
-    dplyr::filter(Sex == "F")
+    dplyr::filter(Sex == "female")
   
   ## Subset to relevant area(s) for AaH data
   if(area_selection == "Advent-/Sassendalen"){
     carcass.dataF_sub <- subset(carcass.dataF, Core_area == 1)
   }else{
     stop("Invalid area_selection provided. 
-         For now, the code only handles 'Advent-/Sassendalen' alone.
-         Once we move to new data, we should have an option to also do Ny-Ålesund/Kongsfjorden")
+         For now, the code only handles 'Advent-/Sassendalen'.
+         Option to include de Geerdalen and Ny-Ålesund/Kongsfjorden are under development.")
   }
   
   

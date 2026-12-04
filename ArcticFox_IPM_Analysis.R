@@ -24,7 +24,7 @@ minYear <- 1997 # First year to consider
 area_selection <- "Advent-/Sassendalen" # Areas to consider
 
 ## Set COAT dataset names, versions, and directories, and access
-carcass.dataset.name <- "s_arctic_fox_carcass_examination"
+carcass.dataset.name <- "s_arcticfox_carcass_examination"
 carcass.dataset.version <- 1
 
 denSurvey.dataset.name <- "s_arcticfox_reproduction_svalbard"
@@ -82,11 +82,11 @@ logN_Imm <- FALSE
 # 1a) Load and reformat carcass data
 #----------------------------------#
 
-## Load carcass data
-carcass.data.raw <- readr::read_csv(carcass.data.path)
-# --> This gives a warning about some unexpected values that get set to NA. 
-# --> It should not be an issue as it is not data that actually gets used in original analyses.
-# --> We assume that this will be resolved once data is on COAT data portal. 
+## Download carcass data from COAT data portal
+carcass.data.raw <- downloadData_COAT(COAT_key = COAT_key,
+                                      COAT_module = "arctic-fox-module",
+                                      COATdataset.name = carcass.dataset.name,
+                                      COATdataset.version = carcass.dataset.version)
 
 ## Reformat carcass data
 carcass.data <- reformatData_carcass(Amax = Amax, 
