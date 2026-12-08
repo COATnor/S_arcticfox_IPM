@@ -162,8 +162,8 @@ compareModels <- function(Amax, Tmax, minYear, maxYear, logN = FALSE,
   
   ## Set parameters plotting time series of posterior summaries
   plotTS.paramsAge <- list(
-    ParamNames = c("mO", "S", "mH", "Psi", "rho"),
-    ParamLabels = c("Natural mortality", "Survival", 
+    ParamNames = c("S", "mO", "mH", "Psi", "rho"),
+    ParamLabels = c("Survival", "Natural mortality", 
                     "Harvest mortality", "Pregnancy rate", "# fetuses/female")
   )
   
