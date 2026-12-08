@@ -19,8 +19,11 @@ mySeed <- 10
 
 ## Set general parameters
 Amax <- 5 # Number of age classes
-Tmax <- 23  # Number of years
+
 minYear <- 1997 # First year to consider
+maxYear <- 2019 # Last year to consider
+Tmax <- maxYear - minYear + 1  # Number of years
+
 area_selection <- "Advent-/Sassendalen" # Areas to consider
 
 ## Set COAT dataset names, versions, and directories, and access
@@ -91,7 +94,7 @@ carcass.data.raw <- downloadData_COAT(COAT_key = COAT_key,
 ## Reformat carcass data
 carcass.data <- reformatData_carcass(Amax = Amax, 
                                      minYear = minYear, 
-                                     maxYear = minYear + Tmax - 1,
+                                     maxYear = maxYear,
                                      area_selection = area_selection,
                                      carcass.data.raw = carcass.data.raw)
 
@@ -125,7 +128,7 @@ cmrr.data.raw <- downloadData_COAT(COAT_key = COAT_key,
 
 ## Prepare CMRR data
 cmrr.data <- reformatData_cmrr(cmrr.data.raw = cmrr.data.raw,
-                               minYear = minYear, maxYear = minYear + Tmax - 1,
+                               minYear = minYear, maxYear = maxYear,
                                area_selection = area_selection)
 
 
@@ -140,7 +143,7 @@ denS.data.raw <- downloadData_COAT(COAT_key = COAT_key,
 ## Prepare den survey data
 denS.data <- wrangleData_denS(denS.data.raw = denS.data.raw ,
                               minYear = minYear,
-                              maxYear = minYear + Tmax - 1)
+                              maxYear = maxYear)
 
 
 # 1f) GPS collar survival data #
