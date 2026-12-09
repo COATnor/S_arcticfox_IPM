@@ -21,7 +21,7 @@ mySeed <- 23
 Amax <- 5 # Number of age classes
 
 minYear <- 1997 # First year to consider
-maxYear <- 2019 # Last year to consider
+maxYear <- 2024 # Last year to consider
 Tmax <- maxYear - minYear + 1  # Number of years
 
 area_selection <- "Advent-/Sassendalen" # Areas to consider
@@ -352,7 +352,7 @@ IPM.out <- nimbleMCMC(code = model.setup$modelCode,
 Sys.time() - t1
 
 
-saveRDS(IPM.out, file = "ArcticFoxIPM_newSetup_COATData_t2019.rds") 
+saveRDS(IPM.out, file = "ArcticFoxIPM_newSetup_COATData_t2024.rds") 
 
 MCMCvis::MCMCtrace(IPM.out)
 
@@ -378,7 +378,7 @@ compareModels(Amax = Amax,
               Tmax = Tmax, 
               minYear = minYear, 
               post.filepaths = c("ArcticFoxIPM_newSetup_ImmT_tNormal2.rds",
-                                 "ArcticFoxIPM_newSetup_COATData.rds",
+                                 "ArcticFoxIPM_newSetup_COATData_t2019.rds",
                                  "ArcticFoxIPM_newSetup_COATData_t2024.rds"), 
               model.names = c("Original input data", 
                               "COAT data until 2019",
