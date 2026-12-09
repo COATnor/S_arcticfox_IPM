@@ -21,7 +21,7 @@ mySeed <- 10
 Amax <- 5 # Number of age classes
 
 minYear <- 1997 # First year to consider
-maxYear <- 2019 # Last year to consider
+maxYear <- 2024 # Last year to consider
 Tmax <- maxYear - minYear + 1  # Number of years
 
 area_selection <- "Advent-/Sassendalen" # Areas to consider
