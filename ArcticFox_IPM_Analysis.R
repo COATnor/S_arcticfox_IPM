@@ -15,13 +15,13 @@ options(tibble.width = Inf)
 #**********#
 
 ## Set seed for pipeline execution
-mySeed <- 10
+mySeed <- 23
 
 ## Set general parameters
 Amax <- 5 # Number of age classes
 
 minYear <- 1997 # First year to consider
-maxYear <- 2024 # Last year to consider
+maxYear <- 2019 # Last year to consider
 Tmax <- maxYear - minYear + 1  # Number of years
 
 area_selection <- "Advent-/Sassendalen" # Areas to consider
@@ -327,8 +327,8 @@ model.setup <- setupModel(modelCode = arcticfox.code,
                           z_inits = cmrr.data$BinitsCH,
                           minN1 = c(100, 50, 50, 50, 50), 
                           maxN1 = rep(uLim.N, Amax), 
-                          minImm = 50, 
-                          maxImm = 100,
+                          minImm = 25, 
+                          maxImm = 50,
                           testRun = testRun,
                           initVals.seed = mySeed)
 

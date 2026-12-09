@@ -60,21 +60,21 @@ simulateInitVals <- function(nim.data, nim.constants, z_inits,
   Mu.mH <- c(Mu.mH.juv, rep(Mu.mH.ad, Amax - 1))
   
   ## Natural mortality
-  Mu.mO.juv <- runif(1, 0.5, 0.8)
-  Mu.mO.ad <- runif(1, 0.2, 0.4)
+  Mu.mO.juv <- runif(1, 0.8, 1.0)
+  Mu.mO.ad <- runif(1, 0.4, 0.5)
   Mu.mO <- c(Mu.mO.juv, rep(Mu.mO.ad, Amax - 1))
   
   ## Pregnancy rate
-  par.a <- runif(1, 0.95, 1)
-  par.b <- runif(1, -2, -0.5)
-  par.c <- runif(1, 1.5, 2.5)
+  par.a <- runif(1, 0.9, 0.95)
+  par.b <- runif(1, -2.5, -2.0)
+  par.c <- runif(1, 3, 3.5)
   
   ## Placental scars
-  mean.rho <- runif(1, 4, 6)
-  a.eff1 <- runif(1, -0.2, 0.2)
+  mean.rho <- runif(1, 3.8, 4.8)
+  a.eff1 <- runif(1, 0.05, 0.2)
   
   ## Early survival
-  Mu.S0 <- runif(1, 0.8, 0.9)
+  Mu.S0 <- runif(1, 0.8, 0.85)
   
   ## Immigration
   avgImm <- runif(1, minImm, maxImm)
