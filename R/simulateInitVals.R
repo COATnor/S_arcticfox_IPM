@@ -233,7 +233,15 @@ simulateInitVals <- function(nim.data, nim.constants, z_inits,
     stop('Simulation resulted in less alive than harvested (winter). Retry.')
   }
   
-  # e) Derive average litter size
+  # e) Check for years with more occupied dens than breeding individuals
+  #---------------------------------------------------------------------
+  
+  if(any(nim.data$NoOcc > colSums(B[2:Amax, 1:nim.constants$TmaxD, drop = FALSE]), na.rm = TRUE)){
+    stop('Simulation resulted in fewer breeding individuals than occupied dens. Retry.')
+  }
+  
+  # f) Derive average litter size
+  #-------------------------------
   meanLS <- colSums(R[2:Amax, 1:nim.constants$TmaxD, drop = FALSE]) * 2 / colSums(B[2:Amax, 1:nim.constants$TmaxD, drop = FALSE])
   
   
