@@ -10,6 +10,7 @@
 #' @param reindeer.data data frame containing reindeer carcass covariate data per year.
 #' @param goose.data data frame containing goose covariate data per year.
 #' @param seaIce.data data frame containing sea ice covariate data per year.
+#' @param HPeriod.data data frame containing hunting period covariate data per year.
 #' @param info.priors list containing constants needed for setting informative priors.
 #' @param logN_Imm logical. Model toggle for immigration model.
 #' @param YearInfo data frame summarizing years in analysis and corresponding indices. 
@@ -23,7 +24,7 @@
 
 assemble_inputData <- function(Amax, Tmax, minYear,
                                AaH.data, rep.data, cmrr.data, denS.data,
-                               reindeer.data, goose.data, seaIce.data,
+                               reindeer.data, goose.data, seaIce.data, HPeriod.data,
                                info.priors, logN_Imm, YearInfo,
                                save){
   
@@ -96,7 +97,7 @@ assemble_inputData <- function(Amax, Tmax, minYear,
     GooseRep = GooseRep,
     #JanJunSeaIceIsfj = input.data.old$JanJunSeaIceIsfj,
     SeaIceIsfj = SeaIceIsfj,
-    HPeriod = c(rep(0, 12), rep(1, 11)))
+    HPeriod = HPeriod.data$HPeriod)
   
   
   IPM.constants <- list(

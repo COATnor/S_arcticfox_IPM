@@ -193,6 +193,12 @@ seaIce.data.raw <- readr::read_csv(seaIce.data.path)
 seaIce.data <- reformatData_seaIceCov(seaIce.data.raw = seaIce.data.raw)
 
 
+## HUNTING PERIOD
+HPeriod.data <- data.frame(Year = minYear:maxYear) %>%
+  dplyr::mutate(HPeriod = ifelse(Year < 2009, 0, 1))
+
+
+
 # 1h) Conceptual year information #
 #---------------------------------#
 
@@ -242,6 +248,7 @@ input.data <- assemble_inputData(Amax = Amax,
                                  reindeer.data = reindeer.data,
                                  goose.data = goose.data,
                                  seaIce.data = seaIce.data,
+                                 HPeriod.data = HPeriod.data,
                                  info.priors = info.priors,
                                  YearInfo = YearInfo,
                                  logN_Imm = logN_Imm,
