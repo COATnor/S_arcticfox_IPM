@@ -52,6 +52,7 @@ reformatData_carcass <- function (Amax, minYear, maxYear,
       
       # Assign age = 1 to individuals noted as juveniles or with baby teeth
       Age = dplyr::case_when(Life_stage == "juvenile" & is.na(Tooth) ~ 1,
+                             Tooth == 0 ~ 1,
                              TRUE ~ Tooth),
       
       ## Collapse ages 5 and up into one age class
