@@ -352,7 +352,7 @@ IPM.out <- nimbleMCMC(code = model.setup$modelCode,
 Sys.time() - t1
 
 
-saveRDS(IPM.out, file = "ArcticFoxIPM_newSetup_COATData.rds") 
+saveRDS(IPM.out, file = "ArcticFoxIPM_newSetup_COATData_t2024.rds") 
 
 MCMCvis::MCMCtrace(IPM.out)
 
@@ -372,6 +372,18 @@ compareModels(Amax = Amax,
                               "Reassembled input data",
                               "Updated input data (COAT)"), 
               plotFolder = "Plots/Comp_InputDataCOAT")
+
+## Updated data (COAT database, until 2024)
+compareModels(Amax = Amax, 
+              Tmax = Tmax, 
+              minYear = minYear, 
+              post.filepaths = c("ArcticFoxIPM_newSetup_ImmT_tNormal2.rds",
+                                 "ArcticFoxIPM_newSetup_COATData.rds",
+                                 "ArcticFoxIPM_newSetup_COATData_t2024.rds"), 
+              model.names = c("Original input data", 
+                              "COAT data until 2019",
+                              "COAT data until 2024"), 
+              plotFolder = "Plots/Comp_DataCOAT2024")
 
 
 ###########################################
