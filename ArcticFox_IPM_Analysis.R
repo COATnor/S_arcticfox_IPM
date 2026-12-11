@@ -362,7 +362,7 @@ Sys.time() - t1
 
 
 #saveRDS(IPM.out, file = "ArcticFoxIPM_newSetup_COATData_t2024.rds") 
-saveRDS(IPM.out, file = "ArcticFoxIMs_newSetup_COATData_t2024.rds") 
+saveRDS(IPM.out, file = "ArcticFoxIMs2_newSetup_COATData_t2024.rds") 
 
 MCMCvis::MCMCtrace(IPM.out)
 
@@ -394,6 +394,18 @@ compareModels(Amax = Amax,
                               "COAT data until 2019",
                               "COAT data until 2024"), 
               plotFolder = "Plots/Comp_DataCOAT2024")
+
+## Updated data, independent models (COAT database, until 2024)
+compareModels(Amax = Amax, 
+              Tmax = Tmax, 
+              minYear = minYear, 
+              post.filepaths = c("ArcticFoxIMs_newSetup_COATData_t2024.rds",
+                                 "ArcticFoxIMs2_newSetup_COATData_t2024.rds",
+                                 "ArcticFoxIPM_newSetup_COATData_t2024.rds"), 
+              model.names = c("Independent, S0-rho link", 
+                              "Independent",
+                              "Integrated"), 
+              plotFolder = "Plots/Comp_DataCOAT2024_IndepVSIntegr")
 
 
 ###########################################
