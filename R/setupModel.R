@@ -18,6 +18,8 @@
 #' @param nchains integer. Number of chains to run (default = 3).
 #' @param testRun logical. If TRUE, sets up for a test run with 10 iterations,
 #' no thinning, and no burn-in (default = FALSE)
+#' @param ipmRun logical. If TRUE (default), sets up for running the full IPM.
+#' If FALSE, sets up for running vital rate models without population process.
 #' @param initVals.seed integer. Seed to use for inital value simulation.
 #'
 #' @return list of list containing all components necessary for running model 
@@ -31,26 +33,26 @@ setupModel <- function(modelCode,
                        minN1, maxN1, minImm, maxImm,
                        z_inits,
                        niter = 20000, nthin = 1, nburn = 5000, nchains = 3,
-                       testRun = FALSE, initVals.seed){
+                       testRun = FALSE, ipmRun = TRUE, initVals.seed){
   
   
   ## Set parameters to monitor in all model versions
-  params <- c(
-    "Mu.mH", "betaHP.mH", "sigma.mH", 
-    "Mu.mO", "betaY.mO", "betaRC.mO", "betaG.mO", "betaSI.mO", "sigma.mO",  
-    "Mu.S0", "betaRC.m0", "betaSI.m0", "betaY.m0", "sigma.m0", 
-    "mean.rho", "a.eff1", "betaRC.rho", "betaSI.rho", "betaY.rho", "sigma.rho", 
-    "par.a", "par.b", "par.c", "betaY.Psi", "betaRC.Psi", "betaSI.Psi", "sigma.Psi", 
-    "N.tot", "N", "R.tot", "B.tot", "B", "meanLS", 
-    "avgImm", "sigma.Imm", "Imm", "ImmT", 
-    "epsilon.mH", "epsilon.mO", "epsilon.m0", "epsilon.Psi", "epsilon.rho",
-    "m0t", "S", "mH", "mO", "Psi", "rho",
-    "u.Dens")
+  params <- c("Mu.mH", "betaHP.mH", "sigma.mH", 
+              "Mu.mO", "betaY.mO", "betaRC.mO", "betaG.mO", "betaSI.mO", "sigma.mO",  
+              "Mu.S0", "betaRC.m0", "betaSI.m0", "betaY.m0", "sigma.m0", 
+              "mean.rho", "a.eff1", "betaRC.rho", "betaSI.rho", "betaY.rho", "sigma.rho", 
+              "epsilon.mH", "epsilon.mO", "epsilon.m0", "epsilon.Psi", "epsilon.rho",
+              "par.a", "par.b", "par.c", "betaY.Psi", "betaRC.Psi", "betaSI.Psi", "sigma.Psi",
+              "m0t", "S", "mH", "mO", "Psi", "rho"
+  )
   
   ## Add additional parameters to monitor depending on model version
-  # if(Condition){
-  #   params <- c(params, "ExtraParam")
-  # }
+  if(ipmRun){
+     params <- c(params, 
+                 "N.tot", "N", "R.tot", "B.tot", "B", "meanLS", 
+                 "avgImm", "sigma.Imm", "Imm", "ImmT", 
+                 "u.Dens")
+  }
   
   ## Simulate initial values
   set.seed(initVals.seed)

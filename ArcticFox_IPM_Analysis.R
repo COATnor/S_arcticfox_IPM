@@ -72,6 +72,10 @@ if(!dir.exists("Plots")){
 ## Test run
 testRun <- TRUE 
 
+## IPM vs. independent vital rate model run
+#ipmRun <- TRUE
+ipmRun <- FALSE
+
 ## Set "switches" for running different model versions
 
 ## Lognormal vs. truncated normal distribution for yearly # immigrants
@@ -232,7 +236,11 @@ info.priors <- list(maxPups = maxPups,
 # 3a) Write model code #
 #----------------------#
 
-arcticfox.code <- writeCode_arcticfoxIPM()
+if(!ipmRun){
+  arcticfox.code <- writeCode_arcticfoxIMs()
+}else{
+  arcticfox.code <- writeCode_arcticfoxIPM()
+}
 
 
 # 3b) Assemble IPM input data #
@@ -254,66 +262,66 @@ input.data <- assemble_inputData(Amax = Amax,
                                  logN_Imm = logN_Imm,
                                  save = TRUE)
 
-## Load old input data - for comparison
-input.data.old <- readRDS("AF_IPM_Data.rds")
-
-## Recode life stage variable 
-lifestage <- ifelse(input.data.old$firstyear == 0, 2, input.data.old$firstyear)
-for(i in 1:nrow(lifestage)){
-  
-  if(input.data.old$first[i] > 1){
-    for(t in 1:(input.data.old$first[i]-1)){
-      lifestage[i, t] <- 0
-    } 
-  }
-}
-
-## Assemble nimble data and constants
-IPM.data.old <- list(
-  C = input.data.old$C,
-  y = input.data.old$y.CMR, 
-  P1 = input.data.old$P1,
-  P2 = input.data.old$P2,
-  NoOcc = input.data.old$NoOcc, NoMon=input.data.old$NoMon, 
-  NoPups = input.data.old$NoPups, 
-  RdCarcass = input.data.old$RdCarcass, 
-  GooseRep = input.data.old$GooseJuvProp,
-  #JanJunSeaIceIsfj = input.data.old$JanJunSeaIceIsfj,
-  SeaIceIsfj = input.data.old$JanJunSeaIceIsfj,
-  HPeriod = c(rep(0, 12), rep(1, 11)))
-
-
-IPM.constants.old <- list(
-  Amax = input.data.old$A, 
-  Juv = c(1, rep(0, input.data.old$A - 1)),
-  Tmax = input.data.old$Tmax, 
-  TmaxC = input.data.old$TmaxC, 
-  TmaxD = input.data.old$TmaxD,
-  n.occasions = input.data.old$n.occasions, 
-  nind = input.data.old$nind, 
-  first = input.data.old$first, 
-  #firstyear = input.data.old$firstyear, 
-  lifestage = lifestage,
-  X1 = input.data.old$X1,  
-  P1_age = input.data.old$P1_age, 
-  P1_year = input.data.old$P1_year,
-  X2 = input.data.old$X2, 
-  P2_age = input.data.old$P2_age, 
-  P2_year = input.data.old$P2_year,
-  X3 = input.data.old$X3,
-  DS_year = input.data.old$DS_year, 
-  k.Dens = input.data.old$k.Dens,
-  pAgeSex = input.data.old$pAgeSex, 
-  pLoc = input.data.old$pLoc,
-  uLim.N = uLim.N,
-  uLim.Imm = uLim.Imm,
-  maxPups = maxPups,
-  nrDens_unknown = nrDens_unknown,
-  logN_Imm = logN_Imm)
-
-
-input.data.old <- list(IPM.data = IPM.data.old,
-                       IPM.constants = IPM.constants.old)
+# ## Load old input data - for comparison
+# input.data.old <- readRDS("AF_IPM_Data.rds")
+# 
+# ## Recode life stage variable 
+# lifestage <- ifelse(input.data.old$firstyear == 0, 2, input.data.old$firstyear)
+# for(i in 1:nrow(lifestage)){
+#   
+#   if(input.data.old$first[i] > 1){
+#     for(t in 1:(input.data.old$first[i]-1)){
+#       lifestage[i, t] <- 0
+#     } 
+#   }
+# }
+# 
+# ## Assemble nimble data and constants
+# IPM.data.old <- list(
+#   C = input.data.old$C,
+#   y = input.data.old$y.CMR, 
+#   P1 = input.data.old$P1,
+#   P2 = input.data.old$P2,
+#   NoOcc = input.data.old$NoOcc, NoMon=input.data.old$NoMon, 
+#   NoPups = input.data.old$NoPups, 
+#   RdCarcass = input.data.old$RdCarcass, 
+#   GooseRep = input.data.old$GooseJuvProp,
+#   #JanJunSeaIceIsfj = input.data.old$JanJunSeaIceIsfj,
+#   SeaIceIsfj = input.data.old$JanJunSeaIceIsfj,
+#   HPeriod = c(rep(0, 12), rep(1, 11)))
+# 
+# 
+# IPM.constants.old <- list(
+#   Amax = input.data.old$A, 
+#   Juv = c(1, rep(0, input.data.old$A - 1)),
+#   Tmax = input.data.old$Tmax, 
+#   TmaxC = input.data.old$TmaxC, 
+#   TmaxD = input.data.old$TmaxD,
+#   n.occasions = input.data.old$n.occasions, 
+#   nind = input.data.old$nind, 
+#   first = input.data.old$first, 
+#   #firstyear = input.data.old$firstyear, 
+#   lifestage = lifestage,
+#   X1 = input.data.old$X1,  
+#   P1_age = input.data.old$P1_age, 
+#   P1_year = input.data.old$P1_year,
+#   X2 = input.data.old$X2, 
+#   P2_age = input.data.old$P2_age, 
+#   P2_year = input.data.old$P2_year,
+#   X3 = input.data.old$X3,
+#   DS_year = input.data.old$DS_year, 
+#   k.Dens = input.data.old$k.Dens,
+#   pAgeSex = input.data.old$pAgeSex, 
+#   pLoc = input.data.old$pLoc,
+#   uLim.N = uLim.N,
+#   uLim.Imm = uLim.Imm,
+#   maxPups = maxPups,
+#   nrDens_unknown = nrDens_unknown,
+#   logN_Imm = logN_Imm)
+# 
+# 
+# input.data.old <- list(IPM.data = IPM.data.old,
+#                        IPM.constants = IPM.constants.old)
 
 
 
@@ -330,6 +338,7 @@ model.setup <- setupModel(modelCode = arcticfox.code,
                           minImm = 25, 
                           maxImm = 50,
                           testRun = testRun,
+                          ipmRun = ipmRun,
                           initVals.seed = mySeed)
 
 
@@ -352,7 +361,8 @@ IPM.out <- nimbleMCMC(code = model.setup$modelCode,
 Sys.time() - t1
 
 
-saveRDS(IPM.out, file = "ArcticFoxIPM_newSetup_COATData_t2024.rds") 
+#saveRDS(IPM.out, file = "ArcticFoxIPM_newSetup_COATData_t2024.rds") 
+saveRDS(IPM.out, file = "ArcticFoxIMs_newSetup_COATData_t2024.rds") 
 
 MCMCvis::MCMCtrace(IPM.out)
 
