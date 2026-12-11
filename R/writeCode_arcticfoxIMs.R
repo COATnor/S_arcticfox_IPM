@@ -92,11 +92,11 @@ writeCode_arcticfoxIMs <- function(){
     # NoPups: Number of pups (males and females) observed per den
 
     ### Likelihood (Number of pups)
-    
-    # for(x in 1:X3){
-    #   NoPups[x] ~ dpois(S0[DS_year[x]]*mean(rho[2:Amax, DS_year[x]]))
-    # }
-    
+
+    for(x in 1:X3){
+      NoPups[x] ~ dpois(S0[DS_year[x]]*mean(rho[2:Amax, DS_year[x]]))
+    }
+
     
     
     #===============================================================================================
