@@ -418,13 +418,17 @@ input.data <- readRDS("inputData_formatted.rds")
 
 ## Process posterior samples
 post.data <- processPosteriorSamples(MCMC.samples = IPM.out,
-                                     Amax = Amax, Tmax = Tmax, minYear = minYear)
+                                     Amax = Amax, 
+                                     Tmax = Tmax, 
+                                     minYear = minYear)
 
 ## Plot basic IPM outputs (vital rate & population size estimates)
 plotIPM_basicOutputs(post.data = post.data,
                      nim.data = input.data$IPM.data,
                      nim.constants = input.data$IPM.constants,
-                     Amax = Amax, Tmax = Tmax, minYear = minYear)
+                     Amax = Amax, 
+                     Tmax = Tmax, 
+                     minYear = minYear)
 
 ## Specify covariate effects to visualize
 cov.names <- c(rep("RdCarcass", 4),
@@ -466,22 +470,26 @@ plotIPM_ageEffects(MCMC.samples = IPM.out,
 # 7) FOLLOW-UP ANALYSES #
 #########################
 
+## Set sensitivity/LTRE options
+CI <- 0.95
+HazardRates <- TRUE
+PopStructure <- TRUE
+
 ## Extract parameter samples
-paramSamples <- extractParamSamples(MCMC.samples = IPM.out,
-                                    Amax = Amax, Tmax = Tmax)
+paramSamples <- extractParamSamples(sampleMat = post.data$sampleMat,
+                                    Amax = Amax, 
+                                    Tmax = Tmax)
 
 ## Calculate sensitivities and elasticities
 sensitivities <- calculateSensitivities(paramSamples = paramSamples,
-                                        Amax = Amax)
+                                        Amax = Amax, 
+                                        CI = CI)
 
 ## Plot sensitivities
 plotSensitivities(sensitivities = sensitivities,
-                  Amax = Amax)
-
-
-## Set LTRE options
-HazardRates <- TRUE
-PopStructure <- TRUE
+                  Amax = Amax, 
+                  PopStructure = PopStructure,
+                  CI = CI)
 
 ## Run random design LTRE
 randomLTRE <- runLTRE_randomDesign(paramSamples = paramSamples, 

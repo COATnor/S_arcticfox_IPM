@@ -22,9 +22,9 @@ processPosteriorSamples <- function(MCMC.samples,
   #---------------------------------#
   
   ## Average immigration rate (immigrants/local recruit)
-  Mu.immR <- rowMeans(out.mat[, paste0("Imm[", 2:Tmax, "]")]/out.mat[, paste0("R.tot[", 2:Tmax, "]")])
+  Mu.immR <- rowMeans(out.mat[, paste0("Imm[", 2:Tmax, "]"), drop = FALSE]/out.mat[, paste0("R.tot[", 2:Tmax, "]"), drop = FALSE])
   out.mat <- cbind(out.mat, Mu.immR)
-  colnames(out.mat)[ncol(out.mat)] < "Mu.immR"
+  colnames(out.mat)[ncol(out.mat)] <- "Mu.immR"
   
   ## Yearly immigration rate (immigrants/local recruits)
   for(t in 2:Tmax){
@@ -42,6 +42,22 @@ processPosteriorSamples <- function(MCMC.samples,
     }
   }
   
+  ## Yearly denning survival -- if not present
+  if(!("S0[1]" %in% colnames(out.mat))){
+    for(t in 1:Tmax){
+      S0 <- exp(-out.mat[, paste0("m0t[", t, "]")])
+      out.mat <- cbind(out.mat, S0)
+      colnames(out.mat)[ncol(out.mat)] <- paste0("S0[", t, "]")
+    }
+  }
+  
+  ## Yearly age-specific population proportions
+  for(t in 1:Tmax){
+    n <- out.mat[, paste0("N[", 1:Amax, ", ", t, "]"), drop = FALSE]/out.mat[, paste0("N.tot[", t, "]")]
+    out.mat <- cbind(out.mat, n)
+    colnames(out.mat)[(ncol(out.mat) - Amax + 1):ncol(out.mat)] <- paste0("n[", 1:Amax, ", ", t, "]")
+  }
+  
   ## Population growth rate
   for(t in 1:(Tmax-1)){
     lambda <- out.mat[, paste0("N.tot[", t+1, "]")]/out.mat[, paste0("N.tot[", t, "]")]
@@ -50,15 +66,7 @@ processPosteriorSamples <- function(MCMC.samples,
   }
   
   
-  # Filter posterior samples #
-  #--------------------------#
-  
-  # Remove 0 nodes
-  cols0 <- unname(which(apply(out.mat, 2, function(x) all(x == 0, na.rm = TRUE))))
-  if(length(cols0) > 0){
-    out.mat <- out.mat[, -cols0]
-  }
-  
+  ## Retain all-zero parameters (legitimate zeros may be used in downstream analyses)
   
   # Convert posterior sample matrix to dataframe #
   #----------------------------------------------#

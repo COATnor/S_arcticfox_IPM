@@ -4,6 +4,9 @@
 #' sensitivities and elasticities for all vital rate parameters as well as
 #' population structure (n) and population sizes per age class (N). 
 #' @param Amax integer. Number of age classes. 
+#' @param PopStructure logical. Whether to plot population proportions (TRUE) or numbers (FALSE).
+#' @param CI numeric. Width of the credible interval (default = 0.95).
+#' @param AgeSpecificMortality logical. Whether to plot all age classes instead of juveniles and adults.
 #'
 #' @return a character vector of plot names. The plots themselves are saved
 #' as pdf's in the subfolder "Plots".
@@ -11,7 +14,25 @@
 #'
 #' @examples
 
-plotSensitivities <- function(sensitivities, Amax){
+plotSensitivities <- function(sensitivities, Amax, PopStructure = TRUE, CI = 0.95, AgeSpecificMortality = FALSE){
+  
+  if(length(CI) != 1 || !is.finite(CI) || CI <= 0 || CI >= 1){
+    stop("CI must be between 0 and 1.")
+  }
+  probs <- c((1-CI)/2, 0.5, 1-(1-CI)/2)
+  
+  ## Specify population structure/size and age labels
+  pop.param <- ifelse(PopStructure, "n", "N")
+  pop.label <- ifelse(PopStructure, "Population structure", "Population size")
+  age.labels <- c(0:(Amax-2), paste0(Amax-1, "+"))
+  mort.idx <- if(AgeSpecificMortality){1:Amax}else{c(1, Amax+1)}
+  mort.labels <- if(AgeSpecificMortality){age.labels}else{c("j", "a")}
+  
+  ## Calculate posterior credible intervals for plotting
+  CI_summary <- function(x){
+    q <- unname(quantile(x, probs = probs))
+    data.frame(ymin = q[1], y = q[2], ymax = q[3])
+  }
   
   ## Create plot folder if not present
   if(!dir.exists("Plots")){dir.create("Plots")}
@@ -35,11 +56,11 @@ plotSensitivities <- function(sensitivities, Amax){
       type = rep(c("Annual survival", "Harvest mortality", "Natural mortality",
                    "Pregnancy rate", "Fetus number",
                    "Denning survival", "Denning mortality",
-                   "Immigration rate", "Population structure"), each = nosamples),
+                   "Immigration rate", pop.label), each = nosamples),
       estimate = c(rowSums(params$S), rowSums(params$mH), rowSums(params$mO),
                    rowSums(params$Psi), rowSums(params$rho),
                    params$S0, params$m0,
-                   params$immR, rowSums(params$n))
+                   params$immR, rowSums(params[[pop.param]]))
       
     )
     
@@ -47,7 +68,7 @@ plotSensitivities <- function(sensitivities, Amax){
     sum.data$type <- factor(sum.data$type, levels = c("Annual survival", "Harvest mortality", "Natural mortality",
                                                       "Pregnancy rate", "Fetus number",
                                                       "Denning survival", "Denning mortality",
-                                                      "Immigration rate", "Population structure"))
+                                                      "Immigration rate", pop.label))
     
     
     #----------------------------#
@@ -65,12 +86,19 @@ plotSensitivities <- function(sensitivities, Amax){
       "immR", paste0("n_", 1:Amax), paste0("N_", 1:Amax)
     )
     
+    ## Sum adult survival and mortality samples before plotting
+    if(!AgeSpecificMortality){
+      for(param in c("S", "mH", "mO")){
+        age.data[, paste0(param, "_", Amax+1)] <- rowSums(params[[param]][, 2:Amax, drop = FALSE])
+      }
+    }
+    
     ## Convert to longitudinal format
     age.data <- reshape2::melt(age.data)
     
     ## Remove unnecessary data
     age.data <- age.data %>%
-      dplyr::filter(!(variable %in% c("Psi_1", "rho_1", paste0("N_", 1:Amax)))) %>%
+      dplyr::filter(!(variable %in% c("Psi_1", "rho_1", paste0(ifelse(PopStructure, "N_", "n_"), 1:Amax)))) %>%
       dplyr::rename(Parameter = variable, 
                     Estimate = value)
     
@@ -98,36 +126,36 @@ plotSensitivities <- function(sensitivities, Amax){
       scale_x_discrete(labels = addline_format(c("Annual survival", "Harvest mortality", "Natural mortality",
                                                  "Pregnancy rate", "Fetus number",
                                                  "Denning survival", "Denning mortality",
-                                                 "Immigration rate", "Population structure"))) + 
+                                                 "Immigration rate", pop.label))) + 
       theme_bw() + 
       theme(legend.position = 'none', panel.grid = element_blank(), axis.text.x = element_text(size = 12), axis.title = element_text(size = 12))
     
     
     ## Survival panel
-    p.S <- ggplot(subset(age.data, Parameter %in% paste0("S_", 1:Amax)), aes(x = Parameter, y = Estimate, group = Parameter)) + 
+    p.S <- ggplot(subset(age.data, Parameter %in% paste0("S_", mort.idx)), aes(x = Parameter, y = Estimate, group = Parameter)) + 
       geom_violin(fill = plot.colors[1], color = plot.colors[1], alpha = 0.5, scale = 'width', draw_quantiles = 0.5) + 
       ylab(ifelse(i == 1, "Sensitivity", "Elasticity")) + 
       xlab('') + 
-      scale_x_discrete(labels = expression(S[1], S[2], S[3], S[4], S[5])) + 
+      scale_x_discrete(limits = paste0("S_", mort.idx), labels = as.expression(lapply(mort.labels, function(a) bquote(S[.(a)])))) + 
       theme_bw() + 
       theme(legend.position = 'none', panel.grid = element_blank(), axis.text.x = element_text(size = 12), axis.title = element_text(size = 12))
     p.S
     
     ## Harvest mortality panel
-    p.mH <- ggplot(subset(age.data, Parameter %in% paste0("mH_", 1:Amax)), aes(x = Parameter, y = Estimate, group = Parameter)) + 
+    p.mH <- ggplot(subset(age.data, Parameter %in% paste0("mH_", mort.idx)), aes(x = Parameter, y = Estimate, group = Parameter)) + 
       geom_violin(fill = plot.colors[2], color = plot.colors[2], alpha = 0.5, scale = 'width', draw_quantiles = 0.5) + 
       ylab(ifelse(i == 1, "Sensitivity", "Elasticity")) + 
       xlab('') + 
-      scale_x_discrete(labels = expression(m[1]^H, m[2]^H, m[3]^H, m[4]^H, m[5]^H)) + 
+      scale_x_discrete(limits = paste0("mH_", mort.idx), labels = as.expression(lapply(mort.labels, function(a) bquote(m[.(a)]^H)))) + 
       theme_bw() + 
       theme(legend.position = 'none', panel.grid = element_blank(), axis.text.x = element_text(size = 12), axis.title = element_text(size = 12))
     
     ## Natural mortality panel
-    p.mO <- ggplot(subset(age.data, Parameter %in% paste0("mO_", 1:Amax)), aes(x = Parameter, y = Estimate, group = Parameter)) + 
+    p.mO <- ggplot(subset(age.data, Parameter %in% paste0("mO_", mort.idx)), aes(x = Parameter, y = Estimate, group = Parameter)) + 
       geom_violin(fill = plot.colors[3], color = plot.colors[3], alpha = 0.5, scale = 'width', draw_quantiles = 0.5) + 
       ylab(ifelse(i == 1, "Sensitivity", "Elasticity")) + 
       xlab('') + 
-      scale_x_discrete(labels = expression(m[1]^O, m[2]^O, m[3]^O, m[4]^O, m[5]^O)) + 
+      scale_x_discrete(limits = paste0("mO_", mort.idx), labels = as.expression(lapply(mort.labels, function(a) bquote(m[.(a)]^O)))) + 
       theme_bw() + 
       theme(legend.position = 'none', panel.grid = element_blank(), axis.text.x = element_text(size = 12), axis.title = element_text(size = 12))
     
@@ -136,7 +164,7 @@ plotSensitivities <- function(sensitivities, Amax){
       geom_violin(fill = plot.colors[4], color = plot.colors[4], alpha = 0.5, scale = 'width', draw_quantiles = 0.5) + 
       ylab(ifelse(i == 1, "Sensitivity", "Elasticity")) + 
       xlab('') + 
-      scale_x_discrete(labels = expression(Psi[2], Psi[3], Psi[4], Psi[5])) + 
+      scale_x_discrete(limits = paste0("Psi_", 2:Amax), labels = as.expression(lapply(age.labels[2:Amax], function(a) bquote(Psi[.(a)])))) + 
       theme_bw() + 
       theme(legend.position = 'none', panel.grid = element_blank(), axis.text.x = element_text(size = 12), axis.title = element_text(size = 12))
     
@@ -145,29 +173,38 @@ plotSensitivities <- function(sensitivities, Amax){
       geom_violin(fill = plot.colors[5], color = plot.colors[5], alpha = 0.5, scale = 'width', draw_quantiles = 0.5) + 
       ylab(ifelse(i == 1, "Sensitivity", "Elasticity")) + 
       xlab('') + 
-      scale_x_discrete(labels = expression(rho[2], rho[3], rho[4], rho[5])) + 
+      scale_x_discrete(limits = paste0("rho_", 2:Amax), labels = as.expression(lapply(age.labels[2:Amax], function(a) bquote(rho[.(a)])))) + 
       theme_bw() + 
       theme(legend.position = 'none', panel.grid = element_blank(), axis.text.x = element_text(size = 12), axis.title = element_text(size = 12))
     
     
     ## Population structure panel
-    p.n <- ggplot(subset(age.data, Parameter %in% paste0("n_", 1:Amax)), aes(x = Parameter, y = Estimate, group = Parameter)) + 
+    p.n <- ggplot(subset(age.data, Parameter %in% paste0(pop.param, "_", 1:Amax)), aes(x = Parameter, y = Estimate, group = Parameter)) + 
       geom_violin(fill = plot.colors[length(plot.colors)], color = plot.colors[length(plot.colors)], alpha = 0.5, scale = 'width', draw_quantiles = 0.5) + 
       ylab(ifelse(i == 1, "Sensitivity", "Elasticity")) + 
       xlab('') + 
-      scale_x_discrete(labels = expression(n[1], n[2], n[3], n[4], n[5])) + 
+      scale_x_discrete(limits = paste0(pop.param, "_", 1:Amax), labels = as.expression(lapply(age.labels, function(a) bquote(.(as.name(pop.param))[.(a)])))) + 
       theme_bw() + 
       theme(legend.position = 'none', panel.grid = element_blank(), axis.text.x = element_text(size = 12), axis.title = element_text(size = 12))
     p.n
     
     ## Combine panels and save to pdf
-    pdf(paste0("Plots/RedFoxIPM_", ifelse(i == 1, "Sensitivities", "Elasticities"), "_sum.pdf"), width = 10, height = 6)
+    pdf(paste0("Plots/", ifelse(i == 1, "Sensitivities", "Elasticities"), "_sum.pdf"), width = 10, height = 6)
     print(
       p.sum
     )
     dev.off()
     
-    pdf(paste0("Plots/RedFoxIPM_", ifelse(i == 1, "Sensitivities", "Elasticities"), "_age.pdf"), width = 7, height = 8)
+    ## Absolute elasticities summed across age classes
+    if(i == 2){
+      pdf("Plots/Elasticities_abs_sum.pdf", width = 10, height = 6)
+      print(
+        p.sum %+% dplyr::mutate(sum.data, estimate = abs(estimate)) + ylab("Absolute elasticity")
+      )
+      dev.off()
+    }
+    
+    pdf(paste0("Plots/", ifelse(i == 1, "Sensitivities", "Elasticities"), "_age.pdf"), width = 7, height = 8)
     print(
       (p.mH + labs(tag = 'a)') | p.mO + labs(tag = 'b)')) / (p.S + labs(tag = 'c)')| p.Psi + labs(tag = 'd)')) / (p.rho  + labs(tag = 'e)')| p.n + labs(tag = 'f)'))
     )
@@ -176,8 +213,9 @@ plotSensitivities <- function(sensitivities, Amax){
   }  
   
   ## Return list of plots
-  plotList <- c(paste0("Plots/RedFoxIPM_", c("Sensitivities", "Elasticities"), "_sum.pdf"),
-                paste0("Plots/RedFoxIPM_", c("Sensitivities", "Elasticities"), "_age.pdf"))
+  plotList <- c(paste0("Plots/", c("Sensitivities", "Elasticities"), "_sum.pdf"),
+                paste0("Plots/", c("Sensitivities", "Elasticities"), "_age.pdf"),
+                "Plots/Elasticities_abs_sum.pdf")
   
   return(plotList)
   

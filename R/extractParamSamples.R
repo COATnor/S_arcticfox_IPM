@@ -1,7 +1,7 @@
 #' Extract posterior samples for vital rates and population-level quantitites
 #'
-#' @param MCMC.samples MCMClist object. The run integrated population model as
-#' returned by nimbleMCMC().
+#' @param sampleMat matrix containing the processed posterior samples as returned
+#' by processPosteriorSamples().
 #' @param Amax integer. Number of age classes. 
 #' @param Tmax integer. Number of years in analysis. 
 #'
@@ -14,14 +14,14 @@
 #'
 #' @examples
 
-extractParamSamples <- function(MCMC.samples, Amax, Tmax){
+extractParamSamples <- function(sampleMat, Amax, Tmax){
   
   ###############
   #### SETUP ####
   ###############
   
-  ## Convert MCMC samples to matrix
-  out.mat <- as.matrix(MCMC.samples)
+  ## Extract processed posterior sample matrix
+  out.mat <- sampleMat
   
   
   ## Extract number of samples
@@ -40,13 +40,6 @@ extractParamSamples <- function(MCMC.samples, Amax, Tmax){
   N_tot <- matrix(NA, nrow = nosamples, ncol = Tmax)
   lambda <- matrix(NA, nrow = nosamples, ncol = Tmax-1)
   
-  B <- L <- R <- array(NA, dim = c(nosamples, Amax, Tmax))
-  B_tot <- L_tot <- R_tot <- matrix(NA, nrow = nosamples, ncol = Tmax)
-  
-  # Time-varying immigrant numbers
-  Imm <- matrix(NA, nrow = nosamples, ncol = Tmax)
-  
-  
   ## Fill samples into vectors and matrices
   for(i in 1:nosamples){
     
@@ -64,72 +57,50 @@ extractParamSamples <- function(MCMC.samples, Amax, Tmax){
         }
       }
       
-      #S0[i, t] <- out.mat[i, paste0("Mu.S0[", t, "]")]
-      S0[i, t] <- out.mat[i, "Mu.S0"]
-      m0[i, t] <- -log(S0[i, t])
+      S0[i, t] <- out.mat[i, paste0("S0[", t, "]")]
+      m0[i, t] <- out.mat[i, paste0("m0t[", t, "]")]
       
-      immR[i, t] <- out.mat[i, paste0("immR[", t, "]")]
+      if(t > 1){
+        immR[i, t] <- out.mat[i, paste0("immR[", t, "]")]
+      }
       
       # Time-varying population sizes
       for(a in 1:Amax){
         N[i, a, t] <- out.mat[i, paste0("N[", a, ", ", t, "]")]
-        n[i, a, t] <- out.mat[i, paste0("N[", a, ", ", t, "]")]/out.mat[i, paste0("N.tot[", t, "]")]
-        
-        B[i, a, t] <- out.mat[i, paste0("B[", a, ", ", t, "]")]
-        L[i, a, t] <- out.mat[i, paste0("L[", a, ", ", t, "]")]
-        R[i, a, t] <- out.mat[i, paste0("R[", a, ", ", t, "]")]
+        n[i, a, t] <- out.mat[i, paste0("n[", a, ", ", t, "]")]
       }
       
       N_tot[i, t] <- out.mat[i, paste0("N.tot[", t, "]")]
       
-      B_tot[i, t] <- sum(B[i, , t])
-      L_tot[i, t] <- sum(L[i, , t])
-      R_tot[i, t] <- sum(R[i, , t])
-      
-      
-      # Time-varying immigrant numbers
-      Imm[i, t] <- out.mat[i, paste0("Imm[", t, "]")]
-      
       # Population growth rate
       if(t < Tmax){
-        lambda[i, t] <- out.mat[i, paste0("N.tot[", t+1, "]")]/out.mat[i, paste0("N.tot[", t, "]")]
+        lambda[i, t] <- out.mat[i, paste0("lambda[", t, "]")]
       }
     }
   }
   
   
   ## Calculate time-average population sizes
-  N_mean <- apply(N[, , 1:Tmax], c(1, 2), mean)
-  N_tot_mean <- rowMeans(N_tot)
-  n_mean <- N_mean / N_tot_mean
-  
-  B_mean <- apply(B[, , 1:Tmax], c(1, 2), mean)
-  B_tot_mean <- rowMeans(B_tot[, 1:Tmax])
-  L_mean <- apply(L[, , 1:Tmax], c(1, 2), mean)
-  L_tot_mean <- rowMeans(L_tot[, 1:Tmax])
-  R_mean <- apply(R[, , 1:Tmax], c(1, 2), mean)
-  R_tot_mean <- rowMeans(R_tot[, 1:Tmax])
-  
-  
-  ## Calculate average immigrant numbers
-  Imm_mean <- rowMeans(Imm[, 2:Tmax])
+  N_mean <- apply(N[, , 1:(Tmax-1), drop = FALSE], c(1, 2), mean)
+  N_tot_mean <- rowMeans(N_tot[, 1:(Tmax-1), drop = FALSE])
+  n_mean <- apply(n[, , 1:(Tmax-1), drop = FALSE], c(1, 2), mean)
   
   
   ## Calculate time-average vital rates
-  S_mean <- apply(S[, , 1:(Tmax-1)], c(1, 2), mean)
-  mH_mean <- apply(mH[, , 1:(Tmax-1)], c(1, 2), mean)
-  mO_mean <- apply(mO[, , 1:(Tmax-1)], c(1, 2), mean)
+  S_mean <- apply(S[, , 1:(Tmax-1), drop = FALSE], c(1, 2), mean)
+  mH_mean <- apply(mH[, , 1:(Tmax-1), drop = FALSE], c(1, 2), mean)
+  mO_mean <- apply(mO[, , 1:(Tmax-1), drop = FALSE], c(1, 2), mean)
   
-  Psi_mean <- apply(Psi[, , 2:Tmax], c(1, 2), mean)
-  rho_mean <- apply(rho[, , 2:Tmax], c(1, 2), mean)
+  Psi_mean <- apply(Psi[, , 2:Tmax, drop = FALSE], c(1, 2), mean)
+  rho_mean <- apply(rho[, , 2:Tmax, drop = FALSE], c(1, 2), mean)
   
-  S0_mean <- rowMeans(S0[, 2:Tmax], na.rm = T)
-  m0_mean <- rowMeans(m0[, 2:Tmax], na.rm = T)
+  S0_mean <- rowMeans(S0[, 2:Tmax, drop = FALSE], na.rm = T)
+  m0_mean <- rowMeans(m0[, 2:Tmax, drop = FALSE], na.rm = T)
   
-  immR_mean <- rowMeans(immR[, 2:Tmax], na.rm = T)
+  immR_mean <- rowMeans(immR[, 2:Tmax, drop = FALSE], na.rm = T)
   
   ## Make time-average population growth rate
-  lambda_mean <- rowMeans(lambda[, 1:(Tmax-1)], na.rm = T)
+  lambda_mean <- rowMeans(lambda[, 1:(Tmax-1), drop = FALSE], na.rm = T)
   
   
   ## Collect parameter samples in a list
@@ -145,14 +116,8 @@ extractParamSamples <- function(MCMC.samples, Amax, Tmax){
              immR = immR,
              n = n,
              N = N, 
-             N_tot = N,
-             lambda = lambda,
-             B = B,
-             B_tot = B,
-             L = L,
-             L_tot = L,
-             R = R,
-             R_tot = R),
+             N_tot = N_tot,
+             lambda = lambda),
     
     t_mean = list(S = S_mean,
                   mH = mH_mean,
@@ -165,13 +130,7 @@ extractParamSamples <- function(MCMC.samples, Amax, Tmax){
                   n = n_mean,
                   N = N_mean, 
                   N_tot = N_tot_mean,
-                  lambda = lambda_mean,
-                  B = B_mean,
-                  B_tot = B_tot_mean,
-                  L = L_mean,
-                  L_tot = L_tot_mean,
-                  R = R_mean,
-                  R_tot = R_tot_mean)
+                  lambda = lambda_mean)
   )
   
   return(paramSamples)

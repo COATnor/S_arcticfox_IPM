@@ -5,6 +5,7 @@
 #' @param Amax integer. Number of age classes. 
 #' @param t_period integer vector. Optional argument for specifying the years
 #' to use for calculating sensitivities. 
+#' @param CI numeric. Width of the credible interval (default = 0.95).
 #' @return a list of lists containing posterior samples for transient 
 #' sensitivities and elasticities for all vital rate parameters as well as
 #' population structure (n) and population sizes per age class (N). 
@@ -13,7 +14,12 @@
 #'
 #' @examples
 
-calculateSensitivities <- function(paramSamples, Amax, t_period = NULL){
+calculateSensitivities <- function(paramSamples, Amax, t_period = NULL, CI = 0.95){
+  
+  if(length(CI) != 1 || !is.finite(CI) || CI <= 0 || CI >= 1){
+    stop("CI must be between 0 and 1.")
+  }
+  probs <- c((1-CI)/2, 0.5, 1-(1-CI)/2)
   
   
   #----------------------------------------#
@@ -35,9 +41,9 @@ calculateSensitivities <- function(paramSamples, Amax, t_period = NULL){
       focalParam <- paramSamples$t[[i]]
       
       if(length(dim(focalParam)) > 2){
-        focalParam_mean <- apply(focalParam[, , t_period + t_offset], c(1, 2), mean)
+        focalParam_mean <- apply(focalParam[, , t_period + t_offset, drop = FALSE], c(1, 2), mean)
       }else{
-        focalParam_mean <- rowMeans(focalParam[, t_period + t_offset])
+        focalParam_mean <- rowMeans(focalParam[, t_period + t_offset, drop = FALSE])
       }
       assign(paramName, focalParam_mean)
     } 
@@ -84,11 +90,11 @@ calculateSensitivities <- function(paramSamples, Amax, t_period = NULL){
       }else{
         
         if(a < Amax){
-          sensList$sens_Psi[i, a] <- S[i, a]*n[i, a]*0.5*rho[i, a+1]*S0[i]*(1 + immR[i])
-          sensList$sens_rho[i, a] <- S[i, a]*n[i, a]*0.5*Psi[i, a+1]*S0[i]*(1 + immR[i])
+          sensList$sens_Psi[i, a] <- S[i, a-1]*n[i, a-1]*0.5*rho[i, a]*S0[i]*(1 + immR[i])
+          sensList$sens_rho[i, a] <- S[i, a-1]*n[i, a-1]*0.5*Psi[i, a]*S0[i]*(1 + immR[i])
         }else{
-          sensList$sens_Psi[i, a] <- (S[i, a-1]*n[i, a] + S[i, a-1]*n[i, a-1])*0.5*rho[i, a]*S0[i]*(1 + immR[i])
-          sensList$sens_rho[i, a] <- (S[i, a-1]*n[i, a] + S[i, a-1]*n[i, a-1])*0.5*Psi[i, a]*S0[i]*(1 + immR[i])
+          sensList$sens_Psi[i, a] <- S[i, a]*(n[i, a-1] + n[i, a])*0.5*rho[i, a]*S0[i]*(1 + immR[i])
+          sensList$sens_rho[i, a] <- S[i, a]*(n[i, a-1] + n[i, a])*0.5*Psi[i, a]*S0[i]*(1 + immR[i])
         }
       }
       
@@ -114,17 +120,25 @@ calculateSensitivities <- function(paramSamples, Amax, t_period = NULL){
     if(is.matrix(sensList[[i]])){
       
       # Extract quantiles for age-specific parameters
-      quantiles <- apply(sensList[[i]], 2, stats::quantile, probs = c(0.05, 0.5, 0.975))
+      quantiles <- apply(sensList[[i]], 2, stats::quantile, probs = probs)
       dimnames(quantiles)[[1]] <- c("lCI", "median", "uCI")
       
       data_temp <- cbind(data.frame(Parameter = names(sensList[i]), AgeClass = 1:Amax), t(quantiles))
       
       # Extract quantiles for sensitivities summed over age classes
       sum_temp <- cbind(data.frame(Parameter = names(sensList[i]), AgeClass = "summed"), 
-                        t(quantile(rowSums(sensList[[i]]), probs = c(0.05, 0.5, 0.975))))
+                        t(quantile(rowSums(sensList[[i]]), probs = probs)))
       colnames(sum_temp)[3:5] <- c("lCI", "median", "uCI")
       
       data_temp <- rbind(data_temp, sum_temp)
+      
+      # Extract quantiles for adult survival and mortality
+      if(names(sensList)[i] %in% c("sens_S", "sens_mH", "sens_mO")){
+        adult_temp <- cbind(data.frame(Parameter = names(sensList[i]), AgeClass = "adult"),
+                            t(quantile(rowSums(sensList[[i]][, 2:Amax, drop = FALSE]), probs = probs)))
+        colnames(adult_temp)[3:5] <- c("lCI", "median", "uCI")
+        data_temp <- rbind(data_temp, adult_temp)
+      }
       
       # Merge into storage data frame
       postSum_sens <- rbind(postSum_sens, data_temp)
@@ -132,7 +146,7 @@ calculateSensitivities <- function(paramSamples, Amax, t_period = NULL){
     }else{
       
       # Extract quantiles for age-specific parameters
-      quantiles <- quantile(sensList[[i]], probs = c(0.05, 0.5, 0.975))
+      quantiles <- quantile(sensList[[i]], probs = probs)
       names(quantiles) <- c("lCI", "median", "uCI")
       
       data_temp <- cbind(data.frame(Parameter = names(sensList[i]), AgeClass = NA), t(quantiles))
@@ -174,17 +188,25 @@ calculateSensitivities <- function(paramSamples, Amax, t_period = NULL){
     if(is.matrix(elasList[[i]])){
       
       # Extract quantiles for age-specific parameters
-      quantiles <- apply(elasList[[i]], 2, stats::quantile, probs = c(0.05, 0.5, 0.975))
+      quantiles <- apply(elasList[[i]], 2, stats::quantile, probs = probs)
       dimnames(quantiles)[[1]] <- c("lCI", "median", "uCI")
       
       data_temp <- cbind(data.frame(Parameter = names(elasList[i]), AgeClass = 1:Amax), t(quantiles))
       
       # Extract quantiles for elasitivities summed over age classes
       sum_temp <- cbind(data.frame(Parameter = names(elasList[i]), AgeClass = "summed"), 
-                        t(quantile(rowSums(elasList[[i]]), probs = c(0.05, 0.5, 0.975))))
+                        t(quantile(rowSums(elasList[[i]]), probs = probs)))
       colnames(sum_temp)[3:5] <- c("lCI", "median", "uCI")
       
       data_temp <- rbind(data_temp, sum_temp)
+      
+      # Extract quantiles for adult survival and mortality
+      if(names(elasList)[i] %in% c("elas_S", "elas_mH", "elas_mO")){
+        adult_temp <- cbind(data.frame(Parameter = names(elasList[i]), AgeClass = "adult"),
+                            t(quantile(rowSums(elasList[[i]][, 2:Amax, drop = FALSE]), probs = probs)))
+        colnames(adult_temp)[3:5] <- c("lCI", "median", "uCI")
+        data_temp <- rbind(data_temp, adult_temp)
+      }
       
       # Merge into storage data frame
       postSum_elas <- rbind(postSum_elas, data_temp)
@@ -192,7 +214,7 @@ calculateSensitivities <- function(paramSamples, Amax, t_period = NULL){
     }else{
       
       # Extract quantiles for age-specific parameters
-      quantiles <- quantile(elasList[[i]], probs = c(0.05, 0.5, 0.975))
+      quantiles <- quantile(elasList[[i]], probs = probs)
       names(quantiles) <- c("lCI", "median", "uCI")
       
       data_temp <- cbind(data.frame(Parameter = names(elasList[i]), AgeClass = NA), t(quantiles))
@@ -217,7 +239,7 @@ calculateSensitivities <- function(paramSamples, Amax, t_period = NULL){
                                         summaries = postSum_elas))
   
   if(is.null(t_period)){
-    saveRDS(sensResults, file = "RedFoxIPM_Sensitivities.rds")
+    saveRDS(sensResults, file = "Sensitivities.rds")
   }
   
   return(sensResults)
