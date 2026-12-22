@@ -130,7 +130,8 @@ assemble_inputData <- function(Amax, Tmax, minYear,
   
   ## Combine data and constants in a list
   inputData <- list(IPM.data = IPM.data, 
-                    IPM.constants = IPM.constants)
+                    IPM.constants = IPM.constants,
+                    envCov.metadata = envCov.metadata)
   
   ## Save (optional) and return data
   if(save){

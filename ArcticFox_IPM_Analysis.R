@@ -426,11 +426,41 @@ plotIPM_basicOutputs(post.data = post.data,
                      nim.constants = input.data$IPM.constants,
                      Amax = Amax, Tmax = Tmax, minYear = minYear)
 
+## Specify covariate effects to visualize
+cov.names <- c(rep("RdCarcass", 4),
+               rep("SeaIceIsfj", 4),
+               "GooseRep",
+               rep("Year", 4))
+
+slope.names <- c("betaRC.mO", "betaRC.Psi", "betaRC.rho", "betaRC.m0",
+                 "betaSI.mO", "betaSI.Psi", "betaSI.rho", "betaSI.m0",
+                 "betaG.mO",
+                 "betaY.mO", "betaY.Psi", "betaY.rho", "betaY.m0")
+
+cov.labels <- c(RdCarcass = "Number of reindeer carcasses",
+                SeaIceIsfj = "Sea ice coverage",
+                GooseRep = "Goose nest success proportion",
+                Year = "Year")
+
 ## Plot covariate relationships
 plotIPM_covariateEffects(MCMC.samples = IPM.out,
-                         rCov.idx = rCov.idx,
-                         rodentMIN = -1.75, rodentMAX = 4,
-                         AgeClass = 1) 
+                         cov.names = cov.names, 
+                         slope.names = slope.names,
+                         envCov.metadata = input.data$envCov.metadata,
+                         Amax = Amax, 
+                         Tmax = Tmax, 
+                         minYear = minYear,
+                         RepAgeClass = 2, 
+                         addMean = FALSE,
+                         juv.only = "betaG.mO", 
+                         cov.labels = cov.labels)
+
+## Plot age effects on reproductive parameters
+plotIPM_ageEffects(MCMC.samples = IPM.out,
+                   nim.data = input.data$IPM.data,
+                   nim.constants = input.data$IPM.constants,
+                   Amax = Amax)
+
 
 #########################
 # 7) FOLLOW-UP ANALYSES #

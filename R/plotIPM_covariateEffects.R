@@ -1,14 +1,31 @@
 #' Plot vital rates as functions of fitted covariates
 #'
-#' @param MCMC.samples an mcmc.list containing the output of the fitted IPM. 
-#' @param rCov.idx logical. If TRUE, stops function execution as this function 
-#' has been written for the case of continuous covariates (rCov.idx = FALSE).
-#' @param rodentMIN numeric. Minimum value of z-standardized rodent covariate to 
-#' use for predictions. 
-#' @param rodentMAX numeric. Maximum value of z-standardized rodent covariate to 
-#' use for predictions. 
-#' @param AgeClass integer. Age class for which to make predictions. Implemented
-#' as "years of age" (range 0-4), not as model age index (range 1-5). 
+#' @param MCMC.samples an mcmc.list containing the output of the fitted IPM.
+#' @param cov.names character vector of covariate names, one per slope parameter.
+#' Use "Year" for the temporal trend.
+#' @param slope.names character vector of slope parameter names as monitored in
+#' the fitted model (ending in .mH, .mO, .Psi, .rho, or .m0).
+#' @param envCov.metadata data frame containing scaling and detrending information
+#' for the environmental covariates. Output of assemble_inputData().
+#' @param Amax integer. Number of age classes.
+#' @param Tmax integer. Number of years in the analysis.
+#' @param minYear integer. First year in the analysis.
+#' @param RepAgeClass integer. Age class for which to make reproductive predictions,
+#' given as years of age (range 1 to Amax-1).
+#' @param cov.range numeric vector of length 2 specifying the range of standardized
+#' covariate values for predictions (default = c(-2.5, 2.5)).
+#' @param cov.ranges named list of covariate-specific ranges overriding cov.range.
+#' For "Year", the range is given as calendar years. Default = NULL.
+#' @param addMean logical. If TRUE, adds the original covariate mean to the
+#' back-transformed deviations from the trend (default = FALSE).
+#' @param juv.only character vector of slope parameters fitted for juveniles only.
+#' @param cov.labels named character vector of covariate labels (optional).
+#' @param time.ref integer. Model year index used for centering the temporal trend.
+#' @param CI numeric. Width of the credible interval (default = 0.95).
+#' @param combine logical. If TRUE (default), also plots all standardized
+#' environmental covariates in a combined figure.
+#' @param MortAgeClass integer. Age class for mortality predictions in the
+#' combined figure (0 = juvenile, default; 1 = adult).
 #'
 #' @return character vector of plot names. The plots themselves are saved
 #' as pdf's in the subfolder "Plots".
@@ -16,104 +33,285 @@
 #'
 #' @examples
 
-plotIPM_covariateEffects <- function(MCMC.samples, rCov.idx, rodentMIN, rodentMAX, AgeClass){
+plotIPM_covariateEffects <- function(MCMC.samples, cov.names, slope.names,
+                                    envCov.metadata, Amax, Tmax, minYear,
+                                    RepAgeClass = 2, cov.range = c(-2.5, 2.5),
+                                    cov.ranges = NULL, addMean = FALSE,
+                                    juv.only = NULL, cov.labels = NULL, time.ref = 12,
+                                    CI = 0.95, combine = TRUE, MortAgeClass = 0){
   
-  ## Check if continuous rodent covariates have been used (categorical not supported yet)
-  if(rCov.idx){
-    stop("Plotting of covariate effect relationships not (yet) supported for models fit with categorical covariates.")
+  ## Check input arguments
+  if(length(cov.names) != length(slope.names) | length(slope.names) == 0){
+    stop("cov.names and slope.names must have the same non-zero length.")
+  }
+  if(length(RepAgeClass) != 1 || !(RepAgeClass %in% 1:(Amax-1))){
+    stop("RepAgeClass must be specified as years of age (range 1 to Amax-1).")
+  }
+  if(length(CI) != 1 || !is.finite(CI) || CI <= 0 || CI >= 1){
+    stop("CI must be between 0 and 1.")
+  }
+  
+  if(!is.logical(addMean) || length(addMean) != 1 || is.na(addMean)){
+    stop("addMean must be TRUE or FALSE.")
+  }
+  
+  if(length(MortAgeClass) != 1 || !(MortAgeClass %in% c(0, 1))){
+    stop("MortAgeClass must be 0 (juvenile) or 1 (adult).")
+  }
+  
+  ## Identify vital rates based on slope parameter names
+  param.names <- sub(".*\\.", "", slope.names)
+  if(any(!(param.names %in% c("mH", "mO", "Psi", "rho", "m0")))){
+    stop("Unsupported vital rate in slope.names.")
+  }
+  
+  ## Check if covariate metadata is available
+  meta.names <- c("detrended_mean", "detrended_sd")
+  if(addMean){meta.names <- c(meta.names, "original_mean")}
+  if(any(cov.names != "Year")){
+    if(is.null(envCov.metadata) ||
+       !all(c("covariate", meta.names) %in% names(envCov.metadata)) ||
+       !all(unique(cov.names[cov.names != "Year"]) %in% envCov.metadata$covariate)){
+      stop("Covariate metadata missing. Reassemble the input data used to fit this model with the updated assemble_inputData().")
+    }
   }
   
   ## Create plot folder if not present
   if(!dir.exists("Plots")){dir.create("Plots")}
   
-  #-----------------------------------#
-  # Make rodent covariate predictions #
-  #-----------------------------------#
-  
-  ## Make vector of values for covariates for which to predict for
-  rodentCov <- seq(rodentMIN, rodentMAX, length.out = 100)
-  
-  ## Set up empty dataframes to store results
-  covPred.data <- data.frame()
+  #----------------------------#
+  # Make covariate predictions #
+  #----------------------------#
   
   ## Convert MCMC samples to matrix
   out.mat <- as.matrix(MCMC.samples)
   
-  ## Make posterior predictions for rodent covariate effects
-  for(x in 1:length(rodentCov)){
+  ## Set quantiles for posterior summaries
+  probs <- c((1-CI)/2, 0.5, 1-(1-CI)/2)
+  
+  ## Set up empty dataframe to store results
+  covPred.data <- data.frame()
+  
+  ## List all covariate-vital rate combinations (incl. effects not fitted)
+  effect.data <- expand.grid(Covariate = unique(cov.names),
+                              ParamName = unique(param.names),
+                              stringsAsFactors = FALSE) %>%
+    dplyr::left_join(data.frame(Covariate = cov.names, ParamName = param.names,
+                                Slope = slope.names), by = c("Covariate", "ParamName"))
+  
+  ## Make posterior predictions for covariate effects
+  for(p in 1:nrow(effect.data)){
     
-    mO.pred <- Psi.pred <- rho.pred <- imm.pred <- rep(NA, nrow(out.mat))
-
-    for(i in 1:nrow(out.mat)){
-      
-      if(AgeClass > 0){
-        # Pregnancy rate
-        Psi.pred[i] <- plogis(qlogis(out.mat[i, paste0("Mu.Psi[", AgeClass + 1, "]")]) + 
-                                out.mat[i, "betaR.Psi"]*rodentCov[x])
-        
-        # Fetus number
-        rho.pred[i] <- exp(log(out.mat[i, paste0("Mu.rho[", AgeClass + 1, "]")]) + 
-                             out.mat[i, "betaR.rho"]*rodentCov[x])
-      }else{
-        Psi.pred[i] <- 0
-        rho.pred[i] <- 0
+    # Select covariate and corresponding slope parameter
+    cov.name <- effect.data$Covariate[p]
+    param.name <- effect.data$ParamName[p]
+    slope.name <- effect.data$Slope[p]
+    
+    # Make vector of covariate values for which to predict
+    if(cov.name == "Year"){
+      cov.range.temp <- c(minYear, minYear + Tmax - 1 - as.integer(param.name %in% c("mH", "mO")))
+    }else{
+      cov.range.temp <- cov.range
+    }
+    if(!is.null(cov.ranges[[cov.name]])){
+      cov.range.temp <- cov.ranges[[cov.name]]
+      if(cov.name == "Year" & param.name %in% c("mH", "mO")){
+        cov.range.temp[2] <- min(cov.range.temp[2], minYear + Tmax - 2)
       }
-      
-      # Immigration rate
-      imm.pred[i] <- exp(log(out.mat[i, "Mu.immR"]) + 
-                           out.mat[i, "betaR.immR"]*rodentCov[x])
-      
-      # Natural morality 
-      mO.pred[i] <- exp(log(out.mat[i, paste0("Mu.mO[", AgeClass + 1, "]")]) + 
-                          out.mat[i, "betaR.mO"]*rodentCov[x])
+    }
+    if(length(cov.range.temp) != 2 || any(!is.finite(cov.range.temp)) ||
+       cov.range.temp[2] <= cov.range.temp[1]){
+      stop(paste0("Invalid prediction range for ", cov.name, "."))
+    }
+    cov <- seq(cov.range.temp[1], cov.range.temp[2], length.out = 100)
+    
+    # Back-transform environmental covariates (deviations from trend)
+    if(cov.name == "Year"){
+      cov.orig <- cov
+      cov <- cov - minYear + 1 - time.ref
+    }else{
+      cov.meta <- subset(envCov.metadata, covariate == cov.name)
+      if(nrow(cov.meta) != 1 || any(!is.finite(unlist(cov.meta[, meta.names]))) ||
+         cov.meta$detrended_sd <= 0){
+        stop(paste0("Invalid covariate metadata for ", cov.name, "."))
+      }
+      cov.orig <- cov*cov.meta$detrended_sd + cov.meta$detrended_mean
+      if(addMean){cov.orig <- cov.orig + cov.meta$original_mean}
     }
     
-    # Assemble in temporary data frame
-    data.temp <- rbind(quantile(Psi.pred, probs = c(0.025, 0.5, 0.975)),
-                       quantile(rho.pred, probs = c(0.025, 0.5, 0.975)),
-                       quantile(imm.pred, probs = c(0.025, 0.5, 0.975)),
-                       quantile(mO.pred, probs = c(0.025, 0.5, 0.975))) %>%
-      as.data.frame() %>%
-      dplyr::rename(lCI = 1, median = 2, uCI = 3) %>%
-      dplyr::mutate(VitalRate = c("Pregnancy rate", "Fetus number", "Immigration rate", "Natural mortality"),
-                    RodentAbundance = rodentCov[x])
+    # Set age classes for prediction
+    if(param.name %in% c("mH", "mO")){
+      AgeClasses <- c(0, 1)
+    }else if(param.name %in% c("Psi", "rho")){
+      AgeClasses <- RepAgeClass
+    }else{
+      AgeClasses <- NA
+    }
     
-    # Combine in main data frame
-    covPred.data <- rbind(covPred.data, data.temp)
+    for(a in AgeClasses){
+      
+      # Set slope to 0 for effects not fitted (incl. age-specific effects)
+      fitted <- !is.na(slope.name) && !(slope.name %in% juv.only & !is.na(a) & a != 0)
+      beta <- if(fitted) out.mat[, slope.name] else 0
+      
+      for(x in 1:length(cov)){
+        
+        # Pregnancy rate
+        if(param.name == "Psi"){
+          pred <- out.mat[, "par.a"]*plogis(out.mat[, "par.b"]*(out.mat[, "par.c"] - (a+1)) +
+                                            beta*cov[x])
+        }
+        
+        # Fetus number
+        if(param.name == "rho"){
+          pred <- exp(log(out.mat[, "mean.rho"]) + out.mat[, "a.eff1"]*(a+1) +
+                        beta*cov[x])
+        }
+        
+        # Harvest and natural mortality
+        if(param.name %in% c("mH", "mO")){
+          pred <- exp(log(out.mat[, paste0("Mu.", param.name, "[", a+1, "]")]) +
+                        beta*cov[x])
+        }
+        
+        # Denning survival
+        if(param.name == "m0"){
+          m0 <- exp(log(-log(out.mat[, "Mu.S0"])) + beta*cov[x])
+          pred <- exp(-m0)
+        }
+        
+        # Assemble in temporary data frame
+        data.temp <- data.frame(Covariate = cov.name,
+                                CovValue = cov[x],
+                                CovValue_orig = cov.orig[x],
+                                ParamName = param.name,
+                                Age = a,
+                                Fitted = fitted,
+                                lCI = unname(quantile(pred, probs = probs[1])),
+                                median = median(pred),
+                                uCI = unname(quantile(pred, probs = probs[3])))
+        
+        # Combine in main data frame
+        covPred.data <- rbind(covPred.data, data.temp)
+      }
+    }
   }
   
-  ## Re-arrange factor levels
-  covPred.data$VitalRate <- factor(covPred.data$VitalRate, levels = c("Natural mortality", "Pregnancy rate", "Fetus number", "Immigration rate"))
+  ## Add labels and arrange factor levels
+  age.lab <- ifelse(RepAgeClass == Amax-1, paste0(RepAgeClass, "+"), RepAgeClass)
+  VR.labs <- c("Harvest mortality (juvenile)", "Harvest mortality (adult)",
+               "Natural mortality (juvenile)", "Natural mortality (adult)",
+               paste0("Pregnancy rate (age ", age.lab, ")"),
+               paste0("Fetus number (age ", age.lab, ")"), "Denning survival")
+  
+  covPred.data <- covPred.data %>%
+    dplyr::mutate(VitalRate = dplyr::case_when(ParamName == "mH" & Age == 0 ~ VR.labs[1],
+                                              ParamName == "mH" & Age == 1 ~ VR.labs[2],
+                                              ParamName == "mO" & Age == 0 ~ VR.labs[3],
+                                              ParamName == "mO" & Age == 1 ~ VR.labs[4],
+                                              ParamName == "Psi" ~ VR.labs[5],
+                                              ParamName == "rho" ~ VR.labs[6],
+                                              ParamName == "m0" ~ VR.labs[7]),
+                  VitalRate = factor(VitalRate, levels = VR.labs))
+  
+  ## Define labels and plot colors for individual covariate effects
+  VR.labs.ind <- c("Harvest mortality", "Natural mortality", VR.labs[5:7])
+  plot.colors <- c("#005F94FF", "#089392FF", "#52BA88FF", "#BED68AFF", "#047993FF", "grey65")
+  names(plot.colors) <- c(VR.labs.ind, "Not fitted")
+  plot.fills <- plot.colors
+  plot.fills["Not fitted"] <- "grey85"
   
   #----------------------------#
   # Plot covariate predictions #
   #----------------------------#
   
-  ## Rodent effects on pregnancy rate, fetus number, and immigration rate
-  p.VRs <- covPred.data %>%
-    dplyr::mutate(VitalRate = factor(dplyr::case_when(VitalRate == "Natural mortality" ~ paste0("Natural mortality (age ", AgeClass, ")"),
-                                                      VitalRate == "Pregnancy rate" ~ paste0("Pregnancy rate (age ", AgeClass, ")"),
-                                                      VitalRate == "Fetus number" ~ paste0("Fetus number (age ", AgeClass, ")"),
-                                                      TRUE ~ VitalRate), 
-                                     levels = c(paste0("Natural mortality (age ", AgeClass, ")"), 
-                                                paste0("Pregnancy rate (age ", AgeClass, ")"), 
-                                                paste0("Fetus number (age ", AgeClass, ")"), 
-                                                "Immigration rate"))) %>%
-    ggplot(aes(x = RodentAbundance)) + 
-    geom_line(aes(y = median, color = VitalRate)) + 
-    geom_ribbon(aes(ymin = lCI, ymax = uCI, fill = VitalRate), alpha = 0.5) + 
-    scale_color_manual(values = c("#089392FF", "#52BA88FF", "#BED68AFF", "#E79069FF")) + 
-    scale_fill_manual(values = c("#089392FF", "#52BA88FF", "#BED68AFF", "#E79069FF")) + 
-    ylab("Predicted value") + 
-    facet_wrap(~VitalRate, nrow = 2, scales = "free_y") + 
-    theme_bw() + theme(panel.grid = element_blank(), legend.position = "none")
+  ## Individual covariate effects (original units)
+  plotList <- c()
+  for(cov.name in unique(cov.names)){
+    
+    cov.lab <- if(cov.name %in% names(cov.labels)) unname(cov.labels[cov.name]) else cov.name
+    if(cov.name != "Year"){
+      cov.lab <- paste0(cov.lab, if(addMean) "\n(Deviation from trend + original mean)" else "\n(Deviation from trend)")
+    }
+    
+    # Combine juvenile and adult mortality in a single panel
+    covPred.temp <- covPred.data %>%
+      dplyr::filter(Covariate == cov.name) %>%
+      dplyr::mutate(VitalRate = dplyr::case_when(ParamName == "mH" ~ VR.labs.ind[1],
+                                                ParamName == "mO" ~ VR.labs.ind[2],
+                                                TRUE ~ as.character(VitalRate)),
+                    VitalRate = factor(VitalRate, levels = VR.labs.ind),
+                    LifeStage = dplyr::case_when(ParamName %in% c("mH", "mO") & Age == 0 ~ "Juvenile",
+                                                ParamName %in% c("mH", "mO") & Age == 1 ~ "Adult",
+                                                TRUE ~ "Other"),
+                    PlotGroup = ifelse(Fitted, as.character(VitalRate), "Not fitted"))
+    
+    p.VRs <- ggplot(covPred.temp, aes(x = CovValue_orig, group = LifeStage)) +
+      geom_ribbon(aes(ymin = lCI, ymax = uCI, fill = PlotGroup), color = NA, alpha = 0.5) +
+      geom_line(data = subset(covPred.temp, LifeStage == "Other"),
+                aes(y = median, color = PlotGroup)) +
+      geom_line(data = subset(covPred.temp, LifeStage != "Other"),
+                aes(y = median, color = PlotGroup, linetype = LifeStage)) +
+      scale_color_manual(values = plot.colors, guide = "none") +
+      scale_fill_manual(values = plot.fills, guide = "none") +
+      scale_linetype_manual(name = "Life stage", values = c(Adult = "solid", Juvenile = "dashed")) +
+      ylab("Predicted value") + xlab(cov.lab) +
+      facet_wrap(~VitalRate, ncol = 2, scales = "free") +
+      theme_bw() + theme(panel.grid = element_blank(),
+                         legend.position = "inside",
+                         legend.position.inside = c(0.45, 0.95),
+                         legend.justification = c(1, 1),
+                         legend.direction = "vertical",
+                         legend.title = element_blank(),
+                         legend.text = element_text(size = 8),
+                         legend.background = element_blank(),
+                         legend.key = element_blank())
+    
+    if(any(!covPred.temp$Fitted)){
+      p.VRs <- p.VRs + labs(caption = "Grey curves: covariate effect not fitted (slope = 0).")
+    }
+    
+    plotName <- paste0("Plots/EnvCovEff_", cov.name, "_VitalRates.pdf")
+    pdf(plotName, width = 8, height = 7)
+    print(p.VRs)
+    dev.off()
+    plotList <- c(plotList, plotName)
+  }
   
-  pdf("Plots/RedfoxIPM_rodentEff_VitalRates.pdf", width = 8, height = 6)
-  print(p.VRs)
-  dev.off()
+  ## Combined environmental covariate effects (standardized scale)
+  covPred.comb <- covPred.data %>%
+    dplyr::filter(Covariate != "Year" & Fitted) %>%
+    dplyr::filter(!(ParamName %in% c("mH", "mO")) | Age == MortAgeClass)
+  
+  if(combine & length(unique(covPred.comb$Covariate)) > 1){
+    
+    cov.names.env <- unique(covPred.comb$Covariate)
+    cov.labs.env <- cov.names.env
+    if(!is.null(cov.labels)){
+      cov.labs.env[cov.names.env %in% names(cov.labels)] <- unname(cov.labels[cov.names.env[cov.names.env %in% names(cov.labels)]])
+    }
+    plot.colors.cov <- viridis::cividis(length(unique(cov.names[cov.names != "Year"])))
+    names(plot.colors.cov) <- unique(cov.names[cov.names != "Year"])
+    
+    p.VRs_comb <- covPred.comb %>%
+      dplyr::mutate(Covariate = factor(Covariate, levels = cov.names.env)) %>%
+      ggplot(aes(x = CovValue, group = Covariate)) +
+      geom_line(aes(y = median, color = Covariate, linetype = Covariate)) +
+      geom_ribbon(aes(ymin = lCI, ymax = uCI, fill = Covariate), color = NA, alpha = 0.3) +
+      scale_color_manual(values = plot.colors.cov, labels = cov.labs.env, breaks = cov.names.env) +
+      scale_fill_manual(values = plot.colors.cov, labels = cov.labs.env, breaks = cov.names.env) +
+      scale_linetype_discrete(labels = cov.labs.env, breaks = cov.names.env) +
+      ylab("Predicted value") + xlab("Standardized covariate value") +
+      facet_wrap(~VitalRate, ncol = 2, scales = "free_y") +
+      theme_bw() + theme(panel.grid = element_blank(), legend.position = "bottom")
+    
+    plotName <- "Plots/EnvCovEff_VitalRates.pdf"
+    pdf(plotName, width = 8, height = 7)
+    print(p.VRs_comb)
+    dev.off()
+    plotList <- c(plotList, plotName)
+  }
   
   ## Return list of plots
-  plotList <- c("Plots/RedfoxIPM_rodentEff_VitalRates.pdf")
-  
   return(plotList)
-} 
+}
