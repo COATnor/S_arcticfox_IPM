@@ -73,8 +73,8 @@ if(!dir.exists("Plots")){
 testRun <- TRUE 
 
 ## IPM vs. independent vital rate model run
-#ipmRun <- TRUE
-ipmRun <- FALSE
+ipmRun <- TRUE
+#ipmRun <- FALSE
 
 ## Set "switches" for running different model versions
 
@@ -361,8 +361,8 @@ IPM.out <- nimbleMCMC(code = model.setup$modelCode,
 Sys.time() - t1
 
 
-#saveRDS(IPM.out, file = "ArcticFoxIPM_newSetup_COATData_t2024.rds") 
-saveRDS(IPM.out, file = "ArcticFoxIMs2_newSetup_COATData_t2024.rds") 
+saveRDS(IPM.out, file = "ArcticFoxIPM_newSetup_COATData_t2024.rds") 
+#saveRDS(IPM.out, file = "ArcticFoxIMs2_newSetup_COATData_t2024.rds") 
 
 MCMCvis::MCMCtrace(IPM.out)
 
@@ -412,8 +412,8 @@ compareModels(Amax = Amax,
 # 6) IPM RESULTS - STUDY PERIOD ESTIMATES #
 ###########################################
 
-IPM.out <- readRDS("ArcticFoxIPM_newSetup_localData2.rds")
-input.data <- readRDS("inputData_formatted_old.rds")
+IPM.out <- readRDS("ArcticFoxIPM_newSetup_COATData_t2024.rds")
+input.data <- readRDS("inputData_formatted.rds")
 
 
 ## Process posterior samples
