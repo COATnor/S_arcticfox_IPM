@@ -1,4 +1,4 @@
-#' Plots results from a random design transient LTRE
+#' Plots results from a fixed design transient LTRE
 #'
 #' @param LTRE_results a list of lists containing results of a fixeddesign
 #' transient LTRE.
@@ -9,6 +9,7 @@
 #' mortality hazard rates, else (FALSE) of an LTRE with survival probabilities. 
 #' @param PopStructure logical. If TRUE (default), plots results of an LTRE with 
 #' population proportions (n), else (FALSE) of an LTRE with age-specific population numbers (N).
+#' @param AgeSpecificMortality logical. Whether to plot all age classes instead of juveniles and adults.
 #'
 #' @return a character vector of plot names. The plots themselves are saved
 #' as pdf's in the subfolder "Plots".
@@ -16,7 +17,12 @@
 #'
 #' @examples
 
-plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates, PopStructure){
+plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates = TRUE, PopStructure = TRUE, AgeSpecificMortality = FALSE){
+  
+  ## Specify age labels
+  age.labels <- c(0:(Amax-2), paste0(Amax-1, "+"))
+  mort.idx <- if(AgeSpecificMortality){1:Amax}else{c(1, "adult")}
+  mort.labels <- if(AgeSpecificMortality){age.labels}else{c("j", "a")}
   
   ## Create plot folder if not present
   if(!dir.exists("Plots")){dir.create("Plots")}
@@ -50,7 +56,7 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
                                           Variable == "m0" ~ "Denning mortality",
                                           Variable == "immR" ~ "Immigration rate",
                                           Variable == "n_sum" ~ "Population structure",
-                                          Variable == "N_sum" ~ "Population size/structure"))
+                                          Variable == "N_sum" ~ "Population size"))
   
   
   ## Make ordered list of present parameter types
@@ -67,7 +73,7 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
   if(PopStructure){
     typeList <- c(typeList, "Population structure")
   }else{
-    typeList <- c(typelist, "Population size/structure")
+    typeList <- c(typeList, "Population size")
   }
   
   
@@ -75,6 +81,7 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
   contData_sum$type <- factor(contData_sum$type, levels = typeList)
   
   contData$Variable <- factor(contData$Variable, levels = c(paste0("S_", 1:Amax), paste0("mH_", 1:Amax), paste0("mO_", 1:Amax),
+                                                            "S_adult", "mH_adult", "mO_adult",
                                                             paste0("Psi_", 1:Amax), paste0("rho_", 1:Amax), 
                                                             "S0", "m0", "immR", paste0("n_", 1:Amax), paste0("N_", 1:Amax),
                                                             "S_sum", "mH_sum", "mO_sum", "Psi_sum", "rho_sum", "n_sum", "N_sum"))
@@ -111,7 +118,7 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
     theme_bw() + 
     theme(legend.title = element_blank(), panel.grid.major = element_blank(), panel.grid.minor = element_blank(), axis.text.x = element_text(angle = 45, vjust = 0.5)) 
   
-  pdf(paste0("Plots/RedFoxIPM_fixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_Bars.pdf"), height = 5, width = 8.3)
+  pdf(paste0("Plots/FixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_Bars.pdf"), height = 5, width = 8.3)
   print(p.bar)
   dev.off()
   
@@ -127,7 +134,7 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
     theme_bw() + 
     theme(legend.title = element_blank(), panel.grid.major = element_blank(), panel.grid.minor = element_blank(), axis.text.x = element_text(angle = 45, vjust = 0.5)) 
   
-  pdf(paste0("Plots/RedFoxIPM_fixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_ScaledBars.pdf"), height = 5, width = 8.3)
+  pdf(paste0("Plots/FixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_ScaledBars.pdf"), height = 5, width = 8.3)
   print(p.bar.sc)
   dev.off()
   
@@ -143,7 +150,7 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
     theme_bw() + 
     theme(legend.title = element_blank(), panel.grid.major = element_blank(), panel.grid.minor = element_blank(), axis.text.x = element_text(angle = 45, vjust = 0.5)) 
   
-  pdf(paste0("Plots/RedFoxIPM_fixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_StackedLines.pdf"), height = 5, width = 8.3)
+  pdf(paste0("Plots/FixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_StackedLines.pdf"), height = 5, width = 8.3)
   print(p.stacklines.sc)
   dev.off()
   
@@ -153,9 +160,9 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
   if(!HazardRates){
 
     # Survival probability
-    S.params <- paste0("S_", 1:Amax)
-    S.labels <- expression(S[1], S[2], S[3], S[4], S[5])
-    S.colors <- c(plot.colors[1], alpha(plot.colors[1], 0.8), alpha(plot.colors[1], 0.6), alpha(plot.colors[1], 0.4), alpha(plot.colors[1], 0.2))
+    S.params <- paste0("S_", mort.idx)
+    S.labels <- as.expression(lapply(mort.labels, function(a) bquote(S[.(a)])))
+    S.colors <- alpha(plot.colors[1], seq(1, 0.2, length.out = Amax))[1:length(mort.idx)]
     
     p.stacklines.S <- ggplot(subset(contData, Variable %in% S.params), aes(x = y1, y = abs(median), group = Variable)) + 
       geom_area(aes(fill = Variable), color = NA, stat = 'identity', position = 'fill') + 
@@ -170,9 +177,9 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
   }else{
     
     # Harvest mortality
-    mH.params <- paste0("mH_", 1:Amax)
-    mH.labels <- expression(m[1]^H, m[2]^H, m[3]^H, m[4]^H, m[5]^H)
-    mH.colors <- c(plot.colors[1], alpha(plot.colors[1], 0.8), alpha(plot.colors[1], 0.6), alpha(plot.colors[1], 0.4), alpha(plot.colors[1], 0.2))
+    mH.params <- paste0("mH_", mort.idx)
+    mH.labels <- as.expression(lapply(mort.labels, function(a) bquote(m[.(a)]^H)))
+    mH.colors <- alpha(plot.colors[1], seq(1, 0.2, length.out = Amax))[1:length(mort.idx)]
     
     p.stacklines.mH <- ggplot(subset(contData, Variable %in% mH.params), aes(x = y1, y = abs(median), group = Variable)) + 
       geom_area(aes(fill = Variable), color = NA, stat = 'identity', position = 'fill') + 
@@ -185,9 +192,9 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
       theme(legend.title = element_blank(), panel.grid = element_blank(), axis.text.x = element_text(angle = 45, vjust = 0.5))
 
     # Natural mortality
-    mO.params <- paste0("mO_", 1:Amax)
-    mO.labels <- expression(m[1]^O, m[2]^O, m[3]^O, m[4]^O, m[5]^O)
-    mO.colors <- c(plot.colors[2], alpha(plot.colors[2], 0.8), alpha(plot.colors[2], 0.6), alpha(plot.colors[2], 0.4), alpha(plot.colors[2], 0.2))
+    mO.params <- paste0("mO_", mort.idx)
+    mO.labels <- as.expression(lapply(mort.labels, function(a) bquote(m[.(a)]^O)))
+    mO.colors <- alpha(plot.colors[2], seq(1, 0.2, length.out = Amax))[1:length(mort.idx)]
     
     p.stacklines.mO <- ggplot(subset(contData, Variable %in% mO.params), aes(x = y1, y = abs(median), group = Variable)) + 
       geom_area(aes(fill = Variable), color = NA, stat = 'identity', position = 'fill') + 
@@ -201,9 +208,9 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
   }
 
   # Pregnancy rate
-  Psi.params <- paste0("Psi_", 1:Amax)
-  Psi.labels <- expression(Psi[1], Psi[2], Psi[3], Psi[4], Psi[5])
-  Psi.colors <- c(plot.colors[2+col.offset], alpha(plot.colors[2+col.offset], 0.8), alpha(plot.colors[2+col.offset], 0.6), alpha(plot.colors[2+col.offset], 0.4), alpha(plot.colors[2+col.offset], 0.2))
+  Psi.params <- paste0("Psi_", 2:Amax)
+  Psi.labels <- as.expression(lapply(age.labels[2:Amax], function(a) bquote(Psi[.(a)])))
+  Psi.colors <- alpha(plot.colors[2+col.offset], seq(1, 0.2, length.out = Amax))[2:Amax]
   
   p.stacklines.Psi <- ggplot(subset(contData, Variable %in% Psi.params), aes(x = y1, y = abs(median), group = Variable)) + 
     geom_area(aes(fill = Variable), color = NA, stat = 'identity', position = 'fill') + 
@@ -216,9 +223,9 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
     theme(legend.title = element_blank(), panel.grid = element_blank(), axis.text.x = element_text(angle = 45, vjust = 0.5))
 
   # Fetus number
-  rho.params <- paste0("rho_", 1:Amax)
-  rho.labels <- expression(rho[1], rho[2], rho[3], rho[4], rho[5])
-  rho.colors <- c(plot.colors[3+col.offset], alpha(plot.colors[3+col.offset], 0.8), alpha(plot.colors[3+col.offset], 0.6), alpha(plot.colors[3+col.offset], 0.4), alpha(plot.colors[3+col.offset], 0.2))
+  rho.params <- paste0("rho_", 2:Amax)
+  rho.labels <- as.expression(lapply(age.labels[2:Amax], function(a) bquote(rho[.(a)])))
+  rho.colors <- alpha(plot.colors[3+col.offset], seq(1, 0.2, length.out = Amax))[2:Amax]
   
   p.stacklines.rho <- ggplot(subset(contData, Variable %in% rho.params), aes(x = y1, y = abs(median), group = Variable)) + 
     geom_area(aes(fill = Variable), color = NA, stat = 'identity', position = 'fill') + 
@@ -233,10 +240,10 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
   # Population structure
   if(PopStructure){
     n.params <- paste0("n_", 1:Amax)
-    n.labels <- expression(n[1], n[2], n[3], n[4], n[5])
+    n.labels <- as.expression(lapply(age.labels, function(a) bquote(n[.(a)])))
   }else{
     n.params <- paste0("N_", 1:Amax)
-    n.labels <- expression(N[1], N[2], N[3], N[4], N[5])
+    n.labels <- as.expression(lapply(age.labels, function(a) bquote(N[.(a)])))
   }
   n.colors <- c(plot.colors[length(plot.colors)], alpha(plot.colors[length(plot.colors)], 0.8), alpha(plot.colors[length(plot.colors)], 0.6), alpha(plot.colors[length(plot.colors)], 0.4), alpha(plot.colors[length(plot.colors)], 0.2))
   
@@ -244,19 +251,19 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
     geom_area(aes(fill = Variable), color = NA, stat = 'identity', position = 'fill') + 
     ylab('Absolute contribution') + 
     xlab("Year") + 
-    scale_fill_manual(values = n.colors, labels = rho.labels) + 
-    scale_color_manual(values = n.colors, labels = rho.labels) + 
+    scale_fill_manual(values = n.colors, labels = n.labels) + 
+    scale_color_manual(values = n.colors, labels = n.labels) + 
     scale_x_continuous(breaks = c(minYear:max(contData_sum$y1)), labels = c(minYear:max(contData_sum$y1))+1) + 
     theme_bw() + 
     theme(legend.title = element_blank(), panel.grid = element_blank(), axis.text.x = element_text(angle = 45, vjust = 0.5))
 
   # Plot separate panels together
   if(HazardRates){
-    pdf("Plots/RedFoxIPM_fixedLTRE_MHR_StackedLines_Groups.pdf", width = 7, height = 10)
+    pdf("Plots/FixedLTRE_MHR_StackedLines_Groups.pdf", width = 7, height = 10)
     print(p.stacklines.mH / p.stacklines.mO / p.stacklines.Psi / p.stacklines.rho / p.stacklines.n)
     dev.off()
   }else{
-    pdf("Plots/RedFoxIPM_fixedLTRE_SP_StackedLines_Groups.pdf", width = 7, height = 10)
+    pdf("Plots/FixedLTRE_SP_StackedLines_Groups.pdf", width = 7, height = 10)
     print(p.stacklines.S / p.stacklines.Psi / p.stacklines.rho / p.stacklines.n / plot_spacer())
     dev.off()
   }
@@ -278,7 +285,7 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
     theme_bw() + 
     theme(legend.title = element_blank(), panel.grid.major = element_blank(), panel.grid.minor = element_blank(), axis.text.x = element_text(angle = 45, vjust = 0.5)) 
   
-  pdf(paste0("Plots/RedFoxIPM_fixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_Ribbon.pdf"), height = 5, width = 8.3)
+  pdf(paste0("Plots/FixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_Ribbon.pdf"), height = 5, width = 8.3)
   print(p.ribbon)
   dev.off()
   
@@ -290,9 +297,9 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
   if(!HazardRates){
     
     # Survival probability
-    S.params <- paste0("S_", 1:Amax)
-    S.labels <- expression(S[1], S[2], S[3], S[4], S[5])
-    S.colors <- plot.colors[1:Amax]
+    S.params <- paste0("S_", mort.idx)
+    S.labels <- as.expression(lapply(mort.labels, function(a) bquote(S[.(a)])))
+    S.colors <- plot.colors[1:length(mort.idx)]
     
     p.ribbon.S <- ggplot(subset(contData, Variable %in% S.params), aes(x = y1, y = median, group = Variable)) + 
       geom_line(aes(color = Variable)) + geom_ribbon(aes(ymin = lCI, ymax = uCI, fill = Variable), alpha = 0.3) +
@@ -307,9 +314,9 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
   }else{
     
     # Harvest mortality
-    mH.params <- paste0("mH_", 1:Amax)
-    mH.labels <- expression(m[1]^H, m[2]^H, m[3]^H, m[4]^H, m[5]^H)
-    mH.colors <- plot.colors[1:Amax]
+    mH.params <- paste0("mH_", mort.idx)
+    mH.labels <- as.expression(lapply(mort.labels, function(a) bquote(m[.(a)]^H)))
+    mH.colors <- plot.colors[1:length(mort.idx)]
     
     p.ribbon.mH <- ggplot(subset(contData, Variable %in% mH.params), aes(x = y1, y = median, group = Variable)) + 
       geom_line(aes(color = Variable)) + geom_ribbon(aes(ymin = lCI, ymax = uCI, fill = Variable), alpha = 0.3) +
@@ -322,9 +329,9 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
       theme(legend.title = element_blank(), panel.grid = element_blank(), axis.text.x = element_text(angle = 45, vjust = 0.5))
 
     # Natural mortality
-    mO.params <- paste0("mO_", 1:Amax)
-    mO.labels <- expression(m[1]^O, m[2]^O, m[3]^O, m[4]^O, m[5]^O)
-    mO.colors <- plot.colors[1:Amax]
+    mO.params <- paste0("mO_", mort.idx)
+    mO.labels <- as.expression(lapply(mort.labels, function(a) bquote(m[.(a)]^O)))
+    mO.colors <- plot.colors[1:length(mort.idx)]
     
     p.ribbon.mO <- ggplot(subset(contData, Variable %in% mO.params), aes(x = y1, y = median, group = Variable)) + 
       geom_line(aes(color = Variable)) + geom_ribbon(aes(ymin = lCI, ymax = uCI, fill = Variable), alpha = 0.3) +
@@ -340,7 +347,7 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
   
   # Pregnancy rate
   Psi.params <- paste0("Psi_", 2:Amax)
-  Psi.labels <- expression(Psi[2], Psi[3], Psi[4], Psi[5])
+  Psi.labels <- as.expression(lapply(age.labels[2:Amax], function(a) bquote(Psi[.(a)])))
   Psi.colors <- plot.colors[2:Amax]
   
   p.ribbon.Psi <- ggplot(subset(contData, Variable %in% Psi.params), aes(x = y1, y = median, group = Variable)) + 
@@ -355,7 +362,7 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
 
   # Fetus number
   rho.params <- paste0("rho_", 2:Amax)
-  rho.labels <- expression(rho[2], rho[3], rho[4], rho[5])
+  rho.labels <- as.expression(lapply(age.labels[2:Amax], function(a) bquote(rho[.(a)])))
   rho.colors <- plot.colors[2:Amax]
   
   p.ribbon.rho <- ggplot(subset(contData, Variable %in% rho.params), aes(x = y1, y = median, group = Variable)) + 
@@ -371,10 +378,10 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
   # Population structure
   if(PopStructure){
     n.params <- paste0("n_", 1:Amax)
-    n.labels <- expression(n[1], n[2], n[3], n[4], n[5])
+    n.labels <- as.expression(lapply(age.labels, function(a) bquote(n[.(a)])))
   }else{
     n.params <- paste0("N_", 1:Amax)
-    n.labels <- expression(N[1], N[2], N[3], N[4], N[5])
+    n.labels <- as.expression(lapply(age.labels, function(a) bquote(N[.(a)])))
   }
   n.colors <- plot.colors[1:Amax]
   
@@ -391,22 +398,22 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates,
   
   # Plot separate panels together
   if(HazardRates){
-    pdf("Plots/RedFoxIPM_fixedLTRE_MHR_Ribbon_Groups.pdf", width = 7, height = 10)
+    pdf("Plots/FixedLTRE_MHR_Ribbon_Groups.pdf", width = 7, height = 10)
     print(p.ribbon.mH / p.ribbon.mO / p.ribbon.Psi / p.ribbon.rho / p.ribbon.n)
     dev.off()
   }else{
-    pdf("Plots/RedFoxIPM_fixedLTRE_SP_Ribbon_Groups.pdf", width = 7, height = 10)
+    pdf("Plots/FixedLTRE_SP_Ribbon_Groups.pdf", width = 7, height = 10)
     print(p.ribbon.S / p.ribbon.Psi / p.ribbon.rho / p.ribbon.n / plot_spacer())
     dev.off()
   }
   
   ## Return list of plots
-  plotList <- c(paste0("Plots/RedFoxIPM_fixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_Bars.pdf"),
-                paste0("Plots/RedFoxIPM_fixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_ScaledBars.pdf"),
-                paste0("Plots/RedFoxIPM_fixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_StackedLines.pdf"),
-                paste0("Plots/RedFoxIPM_fixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_StackedLines_Groups.pdf"),
-                paste0("Plots/RedFoxIPM_fixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_Ribbon.pdf"),
-                paste0("Plots/RedFoxIPM_fixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_Ribbon_Groups.pdf"))
+  plotList <- c(paste0("Plots/FixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_Bars.pdf"),
+                paste0("Plots/FixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_ScaledBars.pdf"),
+                paste0("Plots/FixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_StackedLines.pdf"),
+                paste0("Plots/FixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_StackedLines_Groups.pdf"),
+                paste0("Plots/FixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_Ribbon.pdf"),
+                paste0("Plots/FixedLTRE_", ifelse(HazardRates, "MHR", "SP"), "_Ribbon_Groups.pdf"))
   
   return(plotList)
   

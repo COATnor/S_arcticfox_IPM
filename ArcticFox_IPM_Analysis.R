@@ -503,7 +503,14 @@ randomLTRE <- runLTRE_randomDesign(paramSamples = paramSamples,
 plotLTRE_randomDesign(LTRE_results = randomLTRE,
                       Amax = Amax,
                       HazardRates = HazardRates,
-                      PopStructure = PopStructure)
+                      PopStructure = PopStructure,
+                      ylim = c(-0.4, 1))
+
+## Summarize temporal variance and covariance contributions
+varCont <- summarizeLTRE_variance(LTRE_results = randomLTRE,
+                                   paramSamples = paramSamples,
+                                   sensitivities = sensitivities,
+                                   Amax = Amax, CI = CI, save = TRUE)
 
 ## Run fixed design LTRE
 fixedLTRE <- runLTRE_fixedDesign_allYears(paramSamples = paramSamples, 

@@ -7,14 +7,23 @@
 #' mortality hazard rates, else (FALSE) of an LTRE with survival probabilities. 
 #' @param PopStructure logical. If TRUE (default), plots results of an LTRE with 
 #' population proportions (n), else (FALSE) of an LTRE with age-specific population numbers (N).
-#'
+#' @param AgeSpecificMortality logical. Whether to plot all age classes instead of juveniles and adults.
+#' @param AgeSpecificMortality logical. Whether to plot all age classes instead of juveniles and adults.
+#' @param ylim vector of length 2. Lower and upper y-axis limits for plotting summed contributions.
 #' @return a character vector of plot names. The plots themselves are saved
 #' as pdf's in the subfolder "Plots".
 #' @export
 #'
 #' @examples
 
-plotLTRE_randomDesign <- function(LTRE_results, Amax, HazardRates = TRUE, PopStructure = TRUE){
+plotLTRE_randomDesign <- function(LTRE_results, Amax, 
+                                  HazardRates = TRUE, PopStructure = TRUE, 
+                                  AgeSpecificMortality = FALSE, ylim = NULL){
+  
+  ## Specify age labels
+  age.labels <- c(0:(Amax-2), paste0(Amax-1, "+"))
+  mort.idx <- if(AgeSpecificMortality){1:Amax}else{c(1, "adult")}
+  mort.labels <- if(AgeSpecificMortality){age.labels}else{c("j", "a")}
   
   ## Create plot folder if not present
   if(!dir.exists("Plots")){dir.create("Plots")}
@@ -44,7 +53,7 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax, HazardRates = TRUE, PopStr
                                           Variable == "m0" ~ "Denning mortality",
                                           Variable == "immR" ~ "Immigration rate",
                                           Variable == "n_sum" ~ "Population structure",
-                                          Variable == "N_sum" ~ "Population size/structure"))
+                                          Variable == "N_sum" ~ "Population size"))
   
   ## Make ordered list of present parameter types
   if(HazardRates){
@@ -60,7 +69,7 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax, HazardRates = TRUE, PopStr
   if(PopStructure){
     typeList <- c(typeList, "Population structure")
   }else{
-    typeList <- c(typelist, "Population size/structure")
+    typeList <- c(typeList, "Population size")
   }
   
   ## Re-order factor levels
@@ -87,14 +96,12 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax, HazardRates = TRUE, PopStr
     gsub('\\s','\n',x)
   }
   
-  y_cutoff <- quantile(contData_sum$Contribution, prob = 0.999)
-  
   p.sum <- ggplot(contData_sum, aes(x = type, y = Contribution, group = type)) + 
     geom_violin(aes(fill = type, color = type), alpha = 0.5, scale = 'width', draw_quantiles = 0.5) + 
     geom_hline(yintercept = 0, color = "grey70", linetype = "dashed") + 
     ylab("Contribution") + 
-    ylim(min(contData_sum$Contribution), y_cutoff) + 
     xlab('') + 
+    coord_cartesian(ylim = ylim) + 
     scale_fill_manual(values = plot.colors) + 
     scale_color_manual(values = plot.colors) + 
     scale_x_discrete(labels = addline_format(typeList)) + 
@@ -105,34 +112,34 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax, HazardRates = TRUE, PopStr
   
   if(!HazardRates){
     ## Survival panel
-    p.S <- ggplot(subset(contData, Variable %in% paste0("S_", 1:Amax)), aes(x = Variable, y = Contribution, group = Variable)) + 
+    p.S <- ggplot(subset(contData, Variable %in% paste0("S_", mort.idx)), aes(x = Variable, y = Contribution, group = Variable)) + 
       geom_violin(fill = plot.colors[1], color = plot.colors[1], alpha = 0.5, scale = 'width', draw_quantiles = 0.5) + 
       geom_hline(yintercept = 0, color = "grey70", linetype = "dashed") + 
       ylab("Contribution") + 
       xlab('') + 
-      scale_x_discrete(labels = expression(S[1], S[2], S[3], S[4], S[5])) + 
+      scale_x_discrete(breaks = paste0("S_", mort.idx), labels = as.expression(lapply(mort.labels, function(a) bquote(S[.(a)])))) + 
       theme_bw() + 
       theme(legend.position = 'none', panel.grid = element_blank(), axis.text.x = element_text(size = 12), axis.title = element_text(size = 12))
     p.S
   }else{
     ## Harvest mortality panel
-    p.mH <- ggplot(subset(contData, Variable %in% paste0("mH_", 1:Amax)), aes(x = Variable, y = Contribution, group = Variable)) + 
+    p.mH <- ggplot(subset(contData, Variable %in% paste0("mH_", mort.idx)), aes(x = Variable, y = Contribution, group = Variable)) + 
       geom_violin(fill = plot.colors[1], color = plot.colors[1], alpha = 0.5, scale = 'width', draw_quantiles = 0.5) + 
       geom_hline(yintercept = 0, color = "grey70", linetype = "dashed") + 
       ylab("Contribution") + 
       xlab('') + 
-      scale_x_discrete(labels = expression(m[1]^H, m[2]^H, m[3]^H, m[4]^H, m[5]^H)) + 
+      scale_x_discrete(breaks = paste0("mH_", mort.idx), labels = as.expression(lapply(mort.labels, function(a) bquote(m[.(a)]^H)))) + 
       theme_bw() + 
       theme(legend.position = 'none', panel.grid = element_blank(), axis.text.x = element_text(size = 12), axis.title = element_text(size = 12))
     p.mH
     
     ## Natural mortality panel
-    p.mO <- ggplot(subset(contData, Variable %in% paste0("mO_", 1:Amax)), aes(x = Variable, y = Contribution, group = Variable)) + 
+    p.mO <- ggplot(subset(contData, Variable %in% paste0("mO_", mort.idx)), aes(x = Variable, y = Contribution, group = Variable)) + 
       geom_violin(fill = plot.colors[2], color = plot.colors[2], alpha = 0.5, scale = 'width', draw_quantiles = 0.5) + 
       geom_hline(yintercept = 0, color = "grey70", linetype = "dashed") + 
       ylab("Contribution") + 
       xlab('') + 
-      scale_x_discrete(labels = expression(m[1]^O, m[2]^O, m[3]^O, m[4]^O, m[5]^O)) + 
+      scale_x_discrete(breaks = paste0("mO_", mort.idx), labels = as.expression(lapply(mort.labels, function(a) bquote(m[.(a)]^O)))) + 
       theme_bw() + 
       theme(legend.position = 'none', panel.grid = element_blank(), axis.text.x = element_text(size = 12), axis.title = element_text(size = 12))
     p.mO
@@ -145,7 +152,7 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax, HazardRates = TRUE, PopStr
     geom_hline(yintercept = 0, color = "grey70", linetype = "dashed") + 
     ylab("Contribution") + 
     xlab('') + 
-    scale_x_discrete(labels = expression(Psi[2], Psi[3], Psi[4], Psi[5])) + 
+    scale_x_discrete(breaks = paste0("Psi_", 2:Amax), labels = as.expression(lapply(age.labels[2:Amax], function(a) bquote(Psi[.(a)])))) + 
     theme_bw() + 
     theme(legend.position = 'none', panel.grid = element_blank(), axis.text.x = element_text(size = 12), axis.title = element_text(size = 12))
   p.Psi
@@ -156,7 +163,7 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax, HazardRates = TRUE, PopStr
     geom_hline(yintercept = 0, color = "grey70", linetype = "dashed") + 
     ylab("Contribution") + 
     xlab('') + 
-    scale_x_discrete(labels = expression(rho[2], rho[3], rho[4], rho[5])) + 
+    scale_x_discrete(breaks = paste0("rho_", 2:Amax), labels = as.expression(lapply(age.labels[2:Amax], function(a) bquote(rho[.(a)])))) + 
     theme_bw() + 
     theme(legend.position = 'none', panel.grid = element_blank(), axis.text.x = element_text(size = 12), axis.title = element_text(size = 12))
   p.rho
@@ -168,7 +175,7 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax, HazardRates = TRUE, PopStr
       geom_hline(yintercept = 0, color = "grey70", linetype = "dashed") + 
       ylab("Contribution") + 
       xlab('') + 
-      scale_x_discrete(labels = expression(n[1], n[2], n[3], n[4], n[5])) + 
+      scale_x_discrete(breaks = paste0("n_", 1:Amax), labels = as.expression(lapply(age.labels, function(a) bquote(n[.(a)])))) + 
       theme_bw() + 
       theme(legend.position = 'none', panel.grid = element_blank(), axis.text.x = element_text(size = 12), axis.title = element_text(size = 12))
     p.n
@@ -178,7 +185,7 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax, HazardRates = TRUE, PopStr
       geom_hline(yintercept = 0, color = "grey70", linetype = "dashed") + 
       ylab("Contribution") + 
       xlab('') + 
-      scale_x_discrete(labels = expression(N[1], N[2], N[3], N[4], N[5])) + 
+      scale_x_discrete(breaks = paste0("N_", 1:Amax), labels = as.expression(lapply(age.labels, function(a) bquote(N[.(a)])))) + 
       theme_bw() + 
       theme(legend.position = 'none', panel.grid = element_blank(), axis.text.x = element_text(size = 12), axis.title = element_text(size = 12))
     p.n
@@ -186,7 +193,7 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax, HazardRates = TRUE, PopStr
 
   
   ## Combine panels and save to pdf
-  pdf(paste0("Plots/RedFoxIPM_randomLTRE_", ifelse(HazardRates, "MHR", "SP"), "_sum.pdf"), width = 10, height = 6)
+  pdf(paste0("Plots/RandomLTRE_", ifelse(HazardRates, "MHR", "SP"), "_sum.pdf"), width = 10, height = 6)
   print(
     p.sum
   )
@@ -194,14 +201,14 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax, HazardRates = TRUE, PopStr
   
   if(HazardRates){
     
-    pdf(paste0("Plots/RedFoxIPM_randomLTRE_", ifelse(HazardRates, "MHR", "SP"), "_age.pdf"), width = 7, height = 8)
+    pdf(paste0("Plots/RandomLTRE_", ifelse(HazardRates, "MHR", "SP"), "_age.pdf"), width = 7, height = 8)
     print(
       (p.mH + labs(tag = 'a)') | p.mO + labs(tag = 'b)')) / (p.Psi + labs(tag = 'c)')| p.rho + labs(tag = 'd)')) / (p.n  + labs(tag = 'e)') | plot_spacer())
     )
     dev.off()
   
   }else{
-    pdf(paste0("Plots/RedFoxIPM_randomLTRE_", ifelse(HazardRates, "MHR", "SP"), "_age.pdf"), width = 7, height = 6)
+    pdf(paste0("Plots/RandomLTRE_", ifelse(HazardRates, "MHR", "SP"), "_age.pdf"), width = 7, height = 6)
     print(
       (p.S + labs(tag = 'a)')| p.Psi + labs(tag = 'b)')) / (p.rho  + labs(tag = 'c)')| p.n + labs(tag = 'd)'))
     )
@@ -209,8 +216,8 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax, HazardRates = TRUE, PopStr
   }
   
   ## Return list of plots
-  plotList <- c(paste0("Plots/RedFoxIPM_randomLTRE_", ifelse(HazardRates, "MHR", "SP"), "_sum.pdf"),
-                paste0("Plots/RedFoxIPM_randomLTRE_", ifelse(HazardRates, "MHR", "SP"), "_age.pdf"))
+  plotList <- c(paste0("Plots/RandomLTRE_", ifelse(HazardRates, "MHR", "SP"), "_sum.pdf"),
+                paste0("Plots/RandomLTRE_", ifelse(HazardRates, "MHR", "SP"), "_age.pdf"))
   
   return(plotList)
 
