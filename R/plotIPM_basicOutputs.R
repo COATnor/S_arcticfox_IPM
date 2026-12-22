@@ -135,7 +135,7 @@ plotIPM_basicOutputs <- function(post.data, nim.data, nim.constants,
   
   # Harvest count panel
   p.H_time <- data.frame(Hcount = colSums(nim.data$C)/(nim.constants$pAgeSex*nim.constants$pLoc), 
-                         Year = as.integer(sub("-.*", "", colnames(nim.data$C)))) %>%
+                         Year = as.integer(sub("[-_].*", "", colnames(nim.data$C)))) %>%
     dplyr::mutate(Year_offset = Year + 0.5) %>% 
     ggplot(aes(x = Year_offset, y = Hcount)) +
     geom_bar(stat = "identity", position = "dodge", fill = viridis::viridis(3)[2]) + 
@@ -264,8 +264,7 @@ plotIPM_basicOutputs <- function(post.data, nim.data, nim.constants,
                 "Plots/ParamAvg_Reproduction&Immigration.pdf",
                 "Plots/ParamTime_PopSize.pdf",
                 "Plots/ParamTime_PopStructure.pdf",
-                "Plots/ParamTime_RecruitsVSImmigrants.pdf",
-                "Plots/ParamTime_VitalRates.pdf")
+                "Plots/ParamTime_RecruitsVSImmigrants.pdf")
   
   return(plotList)
 }
