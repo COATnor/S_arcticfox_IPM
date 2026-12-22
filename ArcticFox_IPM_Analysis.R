@@ -496,7 +496,8 @@ randomLTRE <- runLTRE_randomDesign(paramSamples = paramSamples,
                                    sensitivities = sensitivities, 
                                    Amax = Amax, Tmax = Tmax, 
                                    HazardRates = HazardRates, 
-                                   PopStructure = PopStructure)
+                                   PopStructure = PopStructure,
+                                   CI = CI)
 
 ## Plot results from random design LTRE
 plotLTRE_randomDesign(LTRE_results = randomLTRE,
@@ -508,18 +509,14 @@ plotLTRE_randomDesign(LTRE_results = randomLTRE,
 fixedLTRE <- runLTRE_fixedDesign_allYears(paramSamples = paramSamples, 
                                           Amax = Amax, Tmax = Tmax, 
                                           HazardRates = HazardRates, 
-                                          PopStructure = PopStructure)
+                                          PopStructure = PopStructure,
+                                          CI = CI)
 
 ## Plot results from fixed design LTRE
 plotLTRE_fixedDesign(LTRE_results = fixedLTRE, 
                      Amax = Amax, Tmax = Tmax, minYear = minYear, 
                      HazardRates = HazardRates, 
                      PopStructure = PopStructure)
-
-## Plot decomposition of mO into covariates and random effect
-plotVariance_comp_mO(MCMC.samples = IPM.out, 
-                     Tmax = Tmax,
-                     minYear = minYear)
 
 ## Calculate post-hoc parameter correlations to check for signs of density dependence
 calculate_p.hoc_param.corr(MCMC.samples = IPM.out, 

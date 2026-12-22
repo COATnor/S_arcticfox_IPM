@@ -9,18 +9,19 @@
 #' hazard rates. If FALSE, runs LTRE with respect to survival probabilities. 
 #' @param PopStructure logical. If TRUE (default), runs LTRE with respect to population 
 #' proportions (n). If FALSE, runs LTRE with respect to age-specific population numbers (N).
+#' @param CI numeric. Width of the credible interval (default = 0.95).
 #'
 #' @return  a list of lists containing results of the LTRE analysis. Object 'contList' 
 #' collects posterior distributions for all parameters' LTRE contributions (sublist 'cont'),
 #' as well as some auxiliary quantities (variances, co-variances, sublist 'other') as lists.
 #' Object 'contData' is a dataframe consisting of posterior distributions for all parameters'
 #' LTRE contributions. Object 'contData_summary' contains posterior summaries (medians and 
-#' 95\% credible intervals) for the same information. 
+#' credible intervals, 95\% by default) for the same information. 
 #' @export
 #'
 #' @examples
 
-runLTRE_fixedDesign_allYears <- function(paramSamples, Amax, Tmax, HazardRates = TRUE, PopStructure = TRUE){
+runLTRE_fixedDesign_allYears <- function(paramSamples, Amax, Tmax, HazardRates = TRUE, PopStructure = TRUE, CI = 0.95){
   
   ## List all year pairs to run analyses for
   t_pairs <- cbind(1:(Tmax-2), 1:(Tmax-2) + 1)
@@ -35,7 +36,8 @@ runLTRE_fixedDesign_allYears <- function(paramSamples, Amax, Tmax, HazardRates =
     LTRE_run <- runLTRE_fixedDesign(paramSamples = paramSamples, 
                                     t_pair = t_pairs[t,], 
                                     Amax = Amax,
-                                    HazardRates = HazardRates, PopStructure = PopStructure)
+                                    HazardRates = HazardRates, PopStructure = PopStructure,
+                                    CI = CI)
     
 
     contList$cont[[t]] <- LTRE_run$contList$cont
@@ -63,7 +65,7 @@ runLTRE_fixedDesign_allYears <- function(paramSamples, Amax, Tmax, HazardRates =
   
   
   ## Save and return
-  saveRDS(results_allYears, file = "RedFoxIPM_LTREresults_fixedDesign.rds")
+  saveRDS(results_allYears, file = "LTREresults_fixedDesign.rds")
   return(results_allYears)
 }
   

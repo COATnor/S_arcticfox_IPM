@@ -12,28 +12,34 @@
 #' proportions (n). If FALSE, runs LTRE with respect to age-specific population numbers (N).
 #' @param save logical. If TRUE, saves the results as an .rds file. If FALSE (default) 
 #' results are only returned in the console. 
+#' @param CI numeric. Width of the credible interval (default = 0.95).
 #'
 #' @return  a list of lists containing results of the LTRE analysis. Object 'contList' 
 #' collects posterior distributions for all parameters' LTRE contributions (sublist 'cont'),
 #' as well as some auxiliary quantities (variances, co-variances, sublist 'other') as lists.
 #' Object 'contData' is a dataframe consisting of posterior distributions for all parameters'
 #' LTRE contributions. Object 'contData_summary' contains posterior summaries (medians and 
-#' 95\% credible intervals) for the same information. 
+#' credible intervals, 95\% by default) for the same information. 
 #' @export
 #'
 #' @examples
 
-runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, PopStructure = TRUE, save = FALSE){
+runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, PopStructure = TRUE, save = FALSE, CI = 0.95){
 
   #-------#
   # SETUP #
   #-------#
   
+  if(length(CI) != 1 || !is.finite(CI) || CI <= 0 || CI >= 1){
+    stop("CI must be between 0 and 1.")
+  }
+  probs <- c((1-CI)/2, 0.5, 1-(1-CI)/2)
+  
   ## Extract number of samples
   nosamples <- length(paramSamples$t_mean$lambda)
 
   ## List parameters to ignore
-  dropParams <- c("N_tot", "B", "B_tot", "L", "L_tot", "R", "R_tot")
+  dropParams <- c("N_tot")
   
   if(HazardRates){
     dropParams <- c(dropParams, "S", "S0")
@@ -89,7 +95,8 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
   
   sensitivities <- calculateSensitivities(paramSamples = paramSamples,
                                           Amax = Amax,
-                                          t_period = t_pair)
+                                          t_period = t_pair,
+                                          CI = CI)
   
   sensList <- sensitivities$sensitivity$samples[-dropIdx]
   
@@ -174,6 +181,10 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
   #-------------------#
   
 
+  ## Check sum of contributions against change in lambda
+  contList$other$total.contSum <- rowSums(dplyr::bind_rows(contList$cont))
+  
+  
   ## Calculate summed contributions for age-specific parameters
   sumParams <- names(paramList)[which(!(names(paramList) %in% c("S0", "m0", "immR", "lambda")))] 
   
@@ -182,6 +193,15 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
     
     contList$cont$newSum <- rowSums(dplyr::bind_rows(subList))
     names(contList$cont)[which(names(contList$cont) == "newSum")] <- paste0(sumParams[x], "_sum")
+  }
+  
+  
+  ## Calculate summed contributions for adult survival and mortality
+  for(x in intersect(sumParams, c("S", "mH", "mO"))){
+    subList <- contList$cont[paste0(x, "_", 2:Amax)]
+    
+    contList$cont$newSum <- rowSums(dplyr::bind_rows(subList))
+    names(contList$cont)[which(names(contList$cont) == "newSum")] <- paste0(x, "_adult")
   }
   
   
@@ -200,9 +220,9 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
   ## Make posterior summaries
   contData_summary <- contData %>%
     dplyr::group_by(Variable) %>%
-    dplyr::summarise(lCI = quantile(Contribution, 0.025),
+    dplyr::summarise(lCI = quantile(Contribution, probs[1]),
                      median = median(Contribution),
-                     uCI = quantile(Contribution, 0.975))
+                     uCI = quantile(Contribution, probs[3]))
   
   ## Collect and return results
   
@@ -211,7 +231,7 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
                   contData_summary = contData_summary)
   
   if(save){
-    saveRDS(results, file = paste0("RedFoxIPM_LTREresults_fixedDesign_t", t_pair[1], "-t", t_pair[2], ".rds"))
+    saveRDS(results, file = paste0("LTREresults_fixedDesign_t", t_pair[1], "-t", t_pair[2], ".rds"))
   }
   
   return(results)

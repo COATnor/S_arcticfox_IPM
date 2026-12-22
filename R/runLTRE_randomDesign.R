@@ -12,28 +12,34 @@
 #' hazard rates. If FALSE, runs LTRE with respect to survival probabilities. 
 #' @param PopStructure logical. If TRUE (default), runs LTRE with respect to population 
 #' proportions (n). If FALSE, runs LTRE with respect to age-specific population numbers (N).
+#' @param CI numeric. Width of the credible interval (default = 0.95).
 #'
 #' @return a list of lists containing results of the LTRE analysis. Object 'contList' 
 #' collects posterior distributions for all parameters' LTRE contributions (sublist 'cont'),
 #' as well as some auxiliary quantities (variances, co-variances, sublist 'other') as lists.
 #' Object 'contData' is a dataframe consisting of posterior distributions for all parameters'
 #' LTRE contributions. Object 'contData_summary' contains posterior summaries (medians and 
-#' 95\% credible intervals) for the same information. 
+#' credible intervals, 95\% by default) for the same information. 
 #' @export
 #'
 #' @examples
 
-runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, HazardRates = TRUE, PopStructure = TRUE){
+runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, HazardRates = TRUE, PopStructure = TRUE, CI = 0.95){
 
   #-------#
   # SETUP #
   #-------#
   
+  if(length(CI) != 1 || !is.finite(CI) || CI <= 0 || CI >= 1){
+    stop("CI must be between 0 and 1.")
+  }
+  probs <- c((1-CI)/2, 0.5, 1-(1-CI)/2)
+  
   ## Extract number of samples
   nosamples <- length(paramSamples$t_mean$lambda)
 
   ## List parameters to ignore
-  dropParams <- c("N_tot", "B", "B_tot", "L", "L_tot", "R", "R_tot")
+  dropParams <- c("N_tot")
   
   if(HazardRates){
     dropParams <- c(dropParams, "S", "S0")
@@ -177,10 +183,10 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
   
   ## Check sum of contributions against variance in lambda
   contList$other$total.contSum <- rowSums(dplyr::bind_rows(contList$cont))
-  quantile(contList$other$total.contSum, probs = c(0.05, 0.5, 0.995))
+  quantile(contList$other$total.contSum, probs = probs)
   
-  contList$other$tempvar_lambda <- matrixStats::rowVars(paramList$lambda[,1:(Tmax-1)])
-  quantile(contList$other$tempvar_lambda, probs = c(0.05, 0.5, 0.995))
+  contList$other$tempvar_lambda <- matrixStats::rowVars(paramList$lambda[,1:(Tmax-1), drop = FALSE])
+  quantile(contList$other$tempvar_lambda, probs = probs)
   
   
   ## Calculate summed contributions for age-specific parameters
@@ -191,6 +197,15 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
     
     contList$cont$newSum <- rowSums(dplyr::bind_rows(subList))
     names(contList$cont)[which(names(contList$cont) == "newSum")] <- paste0(sumParams[x], "_sum")
+  }
+  
+  
+  ## Calculate summed contributions for adult survival and mortality
+  for(x in intersect(sumParams, c("S", "mH", "mO"))){
+    subList <- contList$cont[paste0(x, "_", 2:Amax)]
+    
+    contList$cont$newSum <- rowSums(dplyr::bind_rows(subList))
+    names(contList$cont)[which(names(contList$cont) == "newSum")] <- paste0(x, "_adult")
   }
   
   
@@ -209,9 +224,9 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
   ## Make posterior summaries
   contData_summary <- contData %>%
     dplyr::group_by(Variable) %>%
-    dplyr::summarise(lCI = quantile(Contribution, 0.025),
+    dplyr::summarise(lCI = quantile(Contribution, probs[1]),
                      median = median(Contribution),
-                     uCI = quantile(Contribution, 0.975))
+                     uCI = quantile(Contribution, probs[3]))
   
   ## Collect and return results
   
@@ -219,7 +234,7 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
                   contData = contData,
                   contData_summary = contData_summary)
   
-  saveRDS(results, file = "RedFoxIPM_LTREresults_randomDesign.rds")
+  saveRDS(results, file = "LTREresults_randomDesign.rds")
   
   return(results)
   
