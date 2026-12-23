@@ -40,6 +40,9 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
   if(!identical(Immigration, sensitivities$Immigration)){
     stop("Immigration parameterization does not match that of the sensitivities.")
   }
+  if(!identical(HazardRates, sensitivities$HazardRates)){
+    stop("Mortality reference condition does not match that of the sensitivities.")
+  }
   imm.param <- switch(Immigration, perRecruit = "immPR", absolute = "Imm", perCapita = "immPC")
   
   ## Extract number of samples
@@ -66,7 +69,25 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
   dropIdx <- which(names(paramSamples$t) %in% dropParams)
   
   paramList <- paramSamples$t[-dropIdx]
+  ## Match sensitivities to parameters by name (lambda has no sensitivity)
+  sensNames <- paste0("sens_", setdiff(names(paramList), "lambda"))
+  if(anyDuplicated(names(paramList)) || anyDuplicated(names(sensitivities$sensitivity$samples)) ||
+     !all(sensNames %in% names(sensitivities$sensitivity$samples))){
+    stop("Parameter and sensitivity names do not match.")
+  }
   sensList <- sensitivities$sensitivity$samples[paste0("sens_", names(paramList))]
+  for(param in setdiff(names(paramList), "lambda")){
+    sens <- sensList[[paste0("sens_", param)]]
+    if(length(dim(paramList[[param]])) == 3){
+      if(!identical(dim(sens), c(as.integer(nosamples), as.integer(Amax)))){
+        stop(paste("Unexpected sensitivity dimensions for", param))
+      }
+    }else{
+      if(!is.null(dim(sens)) || length(sens) != nosamples){
+        stop(paste("Unexpected sensitivity dimensions for", param))
+      }
+    }
+  }
   
   ## Set up list of arrays for storing calculated LTRE contributions
   contList <- list()
@@ -95,9 +116,10 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
   }
   
   contCount <- length(contList)
+  contNames <- names(contList)
   
-  contList$est_var <- matrix(as.numeric(NA), nrow = contCount, ncol = nosamples)
-  contList$est_covar <- matrix(as.numeric(NA), nrow = contCount, ncol = nosamples)
+  contList$est_var <- matrix(as.numeric(NA), nrow = contCount, ncol = nosamples, dimnames = list(contNames, NULL))
+  contList$est_covar <- matrix(as.numeric(NA), nrow = contCount, ncol = nosamples, dimnames = list(contNames, NULL))
   
   
   #---------------------------------------------------------#
@@ -131,14 +153,14 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
         
         for(a in 1:Amax){
           tempList <- c(tempList, list(paramList[[x]][i, a, tInt]))
-          tempListS <- c(tempListS, list(sensList[[x]][i, a]))
+          tempListS <- c(tempListS, list(sensList[[paste0("sens_", names(paramList)[x])]][i, a]))
         }
         names(tempList) <- paste0(names(paramList)[x], "_", 1:Amax)
         names(tempListS) <- paste0(names(paramList)[x], "_", 1:Amax)
       }else{
         
         tempList <- list(paramList[[x]][i, tInt])
-        tempListS <- list(sensList[[x]][i])
+        tempListS <- list(sensList[[paste0("sens_", names(paramList)[x])]][i])
         names(tempList) <- names(paramList)[x]
         names(tempListS) <- names(paramList)[x]
       }
@@ -148,7 +170,16 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
     }
     
     ## Convert parameter list to matrix
-    dp_stoch <- as.matrix(dplyr::bind_rows(dp_stoch_list, .id = "column_label"))
+    dp_stoch <- do.call(cbind, dp_stoch_list)
+    
+    ## Check expanded parameter and sensitivity names and use a common order
+    sensvec <- do.call(c, sens_list)
+    if(anyDuplicated(colnames(dp_stoch)) || anyDuplicated(names(sensvec)) ||
+       !setequal(colnames(dp_stoch), contNames) || !setequal(names(sensvec), contNames)){
+      stop("Expanded parameter and sensitivity names do not match.")
+    }
+    dp_stoch <- dp_stoch[, contNames, drop = FALSE]
+    sensvec <- sensvec[contNames]
     
     ## Derive process variances and covariances
     dp_varcov <- var(dp_stoch)
@@ -156,9 +187,6 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
     ## Save total estimated (co)variance per parameter
     contList$est_var[,i] <- diag(dp_varcov)
     contList$est_covar[,i] <- rowSums(dp_varcov, na.rm = T)
-    
-    ## Convert sensitivity list to vector
-    sensvec <- do.call(c, sens_list)
     
     ## Calculate demographic contributions
     # NOTE: Here we multiply sensitivities and (co)variances
@@ -176,7 +204,7 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
     
     ## Insert contributions into storage list
     for(x in 1:length(cont)){
-      contList[[x]][i] <- cont[x]
+      contList[[names(cont)[x]]][i] <- cont[x]
     }
     
   }
@@ -203,7 +231,7 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
   sumParams <- names(paramList)[sapply(paramList, function(x) length(dim(x)) == 3)] 
   
   for(x in 1:length(sumParams)){
-    subList <- contList$cont[which(grepl(paste0(sumParams[x], "_"), names(contList$cont)))]
+    subList <- contList$cont[paste0(sumParams[x], "_", 1:Amax)]
     
     contList$cont$newSum <- rowSums(dplyr::bind_rows(subList))
     names(contList$cont)[which(names(contList$cont) == "newSum")] <- paste0(sumParams[x], "_sum")
@@ -245,7 +273,8 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
   results <- list(contList = contList,
                   contData = contData,
                   contData_summary = contData_summary,
-                  Immigration = Immigration)
+                  Immigration = Immigration,
+                  HazardRates = HazardRates)
   
   saveRDS(results, file = paste0("RandomLTRE", ifelse(Immigration == "perRecruit", "", paste0("_", Immigration)), ".rds"))
   

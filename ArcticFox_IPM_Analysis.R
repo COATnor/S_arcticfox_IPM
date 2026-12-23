@@ -484,7 +484,8 @@ paramSamples <- extractParamSamples(sampleMat = post.data$sampleMat,
 ## Calculate sensitivities and elasticities
 sensitivities <- calculateSensitivities(paramSamples = paramSamples,
                                         Amax = Amax, 
-                                        CI = CI, Immigration = Immigration)
+                                        CI = CI, Immigration = Immigration,
+                                        HazardRates = HazardRates)
 
 ## Plot sensitivities
 plotSensitivities(sensitivities = sensitivities,
