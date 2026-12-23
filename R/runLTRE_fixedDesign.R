@@ -12,6 +12,7 @@
 #' proportions (n). If FALSE, runs LTRE with respect to age-specific population numbers (N).
 #' @param save logical. If TRUE, saves the results as an .rds file. If FALSE (default) 
 #' results are only returned in the console. 
+#' @param Immigration character. Immigration parameterization: perCapita (default), absolute, or perRecruit.
 #' @param CI numeric. Width of the credible interval (default = 0.95).
 #'
 #' @return  a list of lists containing results of the LTRE analysis. Object 'contList' 
@@ -24,7 +25,7 @@
 #'
 #' @examples
 
-runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, PopStructure = TRUE, save = FALSE, CI = 0.95){
+runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, PopStructure = TRUE, save = FALSE, CI = 0.95, Immigration = "perCapita"){
 
   #-------#
   # SETUP #
@@ -39,11 +40,17 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
     stop("t_pair must specify two distinct growth intervals in chronological order.")
   }
   
+  Immigration <- match.arg(Immigration, c("perCapita", "absolute", "perRecruit"))
+  imm.param <- switch(Immigration, perRecruit = "immPR", absolute = "Imm", perCapita = "immPC")
+  
   ## Extract number of samples
   nosamples <- length(paramSamples$t_mean$lambda)
 
   ## List parameters to ignore
-  dropParams <- c("N_tot", "Imm", "immPC")
+  dropParams <- setdiff(c("immPR", "Imm", "immPC"), imm.param)
+  if(Immigration != "absolute" || !PopStructure){
+    dropParams <- c(dropParams, "N_tot")
+  }
   
   if(HazardRates){
     dropParams <- c(dropParams, "S", "S0")
@@ -101,7 +108,7 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
   sensitivities <- calculateSensitivities(paramSamples = paramSamples,
                                           Amax = Amax,
                                           t_period = t_pair,
-                                          CI = CI, Immigration = "perRecruit", HazardRates = HazardRates)
+                                          CI = CI, Immigration = Immigration, HazardRates = HazardRates)
   
   ## Match sensitivities to parameters by name (lambda has no sensitivity)
   sensNames <- paste0("sens_", setdiff(names(paramList), "lambda"))
@@ -142,7 +149,7 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
       }
       
       # Set time interval based on parameter
-      if(names(paramList)[x] %in% c("Psi", "rho", "S0", "m0", "immPR")){
+      if(names(paramList)[x] %in% c("Psi", "rho", "S0", "m0", "immPR", "Imm", "immPC")){
         tInt <- t_pair + 1
       }else{
         tInt <- t_pair
@@ -217,7 +224,7 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
   
   
   ## Calculate summed contributions for age-specific parameters
-  sumParams <- names(paramList)[which(!(names(paramList) %in% c("S0", "m0", "immPR", "lambda")))] 
+  sumParams <- names(paramList)[sapply(paramList, function(x) length(dim(x)) == 3)] 
   
   for(x in 1:length(sumParams)){
     subList <- contList$cont[paste0(sumParams[x], "_", 1:Amax)]
@@ -245,6 +252,8 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
   contData <- cbind(contData, stringr::str_split_fixed(contData$name, "_", 2))
   colnames(contData) <- c("Variable", "Contribution", "Parameter", "AgeClass")
   
+  contData$Parameter[contData$Variable == "N_tot"] <- "N_tot"
+  contData$AgeClass[contData$Variable == "N_tot"] <- NA
   contData$AgeClass[which(contData$AgeClass == "")] <- NA
   
   
@@ -259,10 +268,13 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
   
   results <- list(contList = contList,
                   contData = contData,
-                  contData_summary = contData_summary)
+                  contData_summary = contData_summary,
+                  Immigration = Immigration,
+                  HazardRates = HazardRates,
+                  PopStructure = PopStructure)
   
   if(save){
-    saveRDS(results, file = paste0("FixedLTRE_t", t_pair[1], "-t", t_pair[2], ".rds"))
+    saveRDS(results, file = paste0("FixedLTRE_t", t_pair[1], "-t", t_pair[2], ifelse(Immigration == "perRecruit", "", paste0("_", Immigration)), ".rds"))
   }
   
   return(results)
