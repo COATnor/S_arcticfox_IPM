@@ -27,6 +27,10 @@ summarizeLTRE_variance <- function(LTRE_results, paramSamples, sensitivities, Am
   probs <- c((1-CI)/2, 0.5, 1-(1-CI)/2)
   
   
+  if(!identical(LTRE_results$Immigration, sensitivities$Immigration)){
+    stop("Immigration parameterization does not match that of the sensitivities.")
+  }
+  
   ## Extract age-specific parameter contributions and temporal variance estimates
   contList <- LTRE_results$contList$cont
   paramNames <- names(contList)[!grepl("_(sum|adult)$", names(contList))]
@@ -45,7 +49,7 @@ summarizeLTRE_variance <- function(LTRE_results, paramSamples, sensitivities, Am
     
     # Identify parameter and age class
     varName <- paramNames[x]
-    idx <- strsplit(varName, "_")[[1]]
+    idx <- if(varName == "N_tot"){varName}else{strsplit(varName, "_")[[1]]}
     param <- idx[1]
     
     # Extract temporal variance and total LTRE contribution
@@ -97,12 +101,12 @@ summarizeLTRE_variance <- function(LTRE_results, paramSamples, sensitivities, Am
                                      t(quantiles)))
   }
   
-  ## Remove row names
+  
   rownames(results) <- NULL
   
   ## Save and return results
   if(save){
-    write.csv(results, "VarEst_VS_LTRECont.csv", row.names = FALSE)
+    write.csv(results, paste0("VarEst_VS_LTRECont", ifelse(LTRE_results$Immigration == "perRecruit", "", paste0("_", LTRE_results$Immigration)), ".csv"), row.names = FALSE)
   }
   
   return(results)

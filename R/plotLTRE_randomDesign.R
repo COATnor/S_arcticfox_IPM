@@ -7,18 +7,23 @@
 #' mortality hazard rates, else (FALSE) of an LTRE with survival probabilities. 
 #' @param PopStructure logical. If TRUE (default), plots results of an LTRE with 
 #' population proportions (n), else (FALSE) of an LTRE with age-specific population numbers (N).
+#' @param y.lim numeric vector. Optional limits for the summed violin plot.
 #' @param AgeSpecificMortality logical. Whether to plot all age classes instead of juveniles and adults.
-#' @param AgeSpecificMortality logical. Whether to plot all age classes instead of juveniles and adults.
-#' @param ylim vector of length 2. Lower and upper y-axis limits for plotting summed contributions.
+#'
 #' @return a character vector of plot names. The plots themselves are saved
 #' as pdf's in the subfolder "Plots".
 #' @export
 #'
 #' @examples
 
-plotLTRE_randomDesign <- function(LTRE_results, Amax, 
-                                  HazardRates = TRUE, PopStructure = TRUE, 
-                                  AgeSpecificMortality = FALSE, ylim = NULL){
+plotLTRE_randomDesign <- function(LTRE_results, Amax, HazardRates = TRUE, PopStructure = TRUE, AgeSpecificMortality = FALSE, y.lim = NULL){
+  
+  ## Specify immigration parameter and label
+  Immigration <- LTRE_results$Immigration
+  imm.param <- switch(Immigration, perRecruit = "immR", absolute = "Imm", perCapita = "immPC")
+  imm.label <- switch(Immigration, perRecruit = "Immigration rate", absolute = "Immigration", perCapita = "Immigration per capita")
+  size.panel <- Immigration == "absolute" & PopStructure
+  file.suffix <- ifelse(Immigration == "perRecruit", "", paste0("_", Immigration))
   
   ## Specify age labels
   age.labels <- c(0:(Amax-2), paste0(Amax-1, "+"))
@@ -42,7 +47,7 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax,
   contData_sum <- contData %>%
     dplyr::filter(Variable %in% c("S_sum", "mH_sum", "mO_sum",
                                   "Psi_sum", "rho_sum",
-                                  "S0", "m0", "immR", 
+                                  "S0", "m0", imm.param, "N_tot", 
                                   "n_sum", "N_sum")) %>%
     dplyr::mutate(type = dplyr::case_when(Variable == "S_sum" ~ "Annual survival",
                                           Variable == "mH_sum" ~ "Harvest mortality",
@@ -51,7 +56,8 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax,
                                           Variable == "rho_sum" ~ "Fetus number",
                                           Variable == "S0" ~ "Denning survival",
                                           Variable == "m0" ~ "Denning mortality",
-                                          Variable == "immR" ~ "Immigration rate",
+                                          Variable == imm.param ~ imm.label,
+                                          Variable == "N_tot" ~ "Population size",
                                           Variable == "n_sum" ~ "Population structure",
                                           Variable == "N_sum" ~ "Population size"))
   
@@ -59,15 +65,16 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax,
   if(HazardRates){
     typeList <- c("Harvest mortality", "Natural mortality",
                   "Pregnancy rate", "Fetus number",
-                  "Denning mortality", "Immigration rate")
+                  "Denning mortality", imm.label)
   }else{
     typeList <- c("Annual survival", 
                   "Pregnancy rate", "Fetus number",
-                  "Denning survival", "Immigration rate")
+                  "Denning survival", imm.label)
   }
   
   if(PopStructure){
     typeList <- c(typeList, "Population structure")
+    if(size.panel){typeList <- c(typeList, "Population size")}
   }else{
     typeList <- c(typeList, "Population size")
   }
@@ -89,6 +96,9 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax,
     plot.colors <- c("#047993FF", temp.colors[2:6])
   }
   
+  plot.colors.sum <- plot.colors
+  if(size.panel){plot.colors.sum <- c(plot.colors.sum, "grey50")}
+  
   col.offset <- ifelse(HazardRates, 1, 0)
   
   ## Summed estimates for all parameters
@@ -101,10 +111,10 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax,
     geom_hline(yintercept = 0, color = "grey70", linetype = "dashed") + 
     ylab("Contribution") + 
     xlab('') + 
-    coord_cartesian(ylim = ylim) + 
-    scale_fill_manual(values = plot.colors) + 
-    scale_color_manual(values = plot.colors) + 
+    scale_fill_manual(values = plot.colors.sum) + 
+    scale_color_manual(values = plot.colors.sum) + 
     scale_x_discrete(labels = addline_format(typeList)) + 
+    coord_cartesian(ylim = y.lim) + 
     theme_bw() + 
     theme(legend.position = 'none', panel.grid = element_blank(), axis.text.x = element_text(size = 12), axis.title = element_text(size = 12))
   
@@ -193,7 +203,7 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax,
 
   
   ## Combine panels and save to pdf
-  pdf(paste0("Plots/RandomLTRE_", ifelse(HazardRates, "MHR", "SP"), "_sum.pdf"), width = 10, height = 6)
+  pdf(paste0("Plots/RandomLTRE_", ifelse(HazardRates, "MHR", "SP"), file.suffix, "_sum.pdf"), width = 10, height = 6)
   print(
     p.sum
   )
@@ -201,14 +211,14 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax,
   
   if(HazardRates){
     
-    pdf(paste0("Plots/RandomLTRE_", ifelse(HazardRates, "MHR", "SP"), "_age.pdf"), width = 7, height = 8)
+    pdf(paste0("Plots/RandomLTRE_", ifelse(HazardRates, "MHR", "SP"), file.suffix, "_age.pdf"), width = 7, height = 8)
     print(
       (p.mH + labs(tag = 'a)') | p.mO + labs(tag = 'b)')) / (p.Psi + labs(tag = 'c)')| p.rho + labs(tag = 'd)')) / (p.n  + labs(tag = 'e)') | plot_spacer())
     )
     dev.off()
   
   }else{
-    pdf(paste0("Plots/RandomLTRE_", ifelse(HazardRates, "MHR", "SP"), "_age.pdf"), width = 7, height = 6)
+    pdf(paste0("Plots/RandomLTRE_", ifelse(HazardRates, "MHR", "SP"), file.suffix, "_age.pdf"), width = 7, height = 6)
     print(
       (p.S + labs(tag = 'a)')| p.Psi + labs(tag = 'b)')) / (p.rho  + labs(tag = 'c)')| p.n + labs(tag = 'd)'))
     )
@@ -216,8 +226,8 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax,
   }
   
   ## Return list of plots
-  plotList <- c(paste0("Plots/RandomLTRE_", ifelse(HazardRates, "MHR", "SP"), "_sum.pdf"),
-                paste0("Plots/RandomLTRE_", ifelse(HazardRates, "MHR", "SP"), "_age.pdf"))
+  plotList <- c(paste0("Plots/RandomLTRE_", ifelse(HazardRates, "MHR", "SP"), file.suffix, "_sum.pdf"),
+                paste0("Plots/RandomLTRE_", ifelse(HazardRates, "MHR", "SP"), file.suffix, "_age.pdf"))
   
   return(plotList)
 

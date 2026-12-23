@@ -39,7 +39,7 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
   nosamples <- length(paramSamples$t_mean$lambda)
 
   ## List parameters to ignore
-  dropParams <- c("N_tot")
+  dropParams <- c("N_tot", "Imm", "immPC")
   
   if(HazardRates){
     dropParams <- c(dropParams, "S", "S0")
@@ -98,7 +98,7 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
                                           t_period = t_pair,
                                           CI = CI)
   
-  sensList <- sensitivities$sensitivity$samples[-dropIdx]
+  sensList <- sensitivities$sensitivity$samples[paste0("sens_", names(paramList))]
   
   
   #--------------------------------------------------------#
@@ -231,7 +231,7 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
                   contData_summary = contData_summary)
   
   if(save){
-    saveRDS(results, file = paste0("LTREresults_fixedDesign_t", t_pair[1], "-t", t_pair[2], ".rds"))
+    saveRDS(results, file = paste0("FixedLTRE_t", t_pair[1], "-t", t_pair[2], ".rds"))
   }
   
   return(results)

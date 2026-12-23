@@ -5,6 +5,7 @@
 #' @param Amax integer. Number of age classes. 
 #' @param t_period integer vector. Optional argument for specifying the years
 #' to use for calculating sensitivities. 
+#' @param Immigration character. Immigration parameterization: perRecruit (default), absolute, or perCapita.
 #' @param CI numeric. Width of the credible interval (default = 0.95).
 #' @return a list of lists containing posterior samples for transient 
 #' sensitivities and elasticities for all vital rate parameters as well as
@@ -14,7 +15,9 @@
 #'
 #' @examples
 
-calculateSensitivities <- function(paramSamples, Amax, t_period = NULL, CI = 0.95){
+calculateSensitivities <- function(paramSamples, Amax, t_period = NULL, CI = 0.95, Immigration = "perRecruit"){
+  
+  Immigration <- match.arg(Immigration, c("perRecruit", "absolute", "perCapita"))
   
   if(length(CI) != 1 || !is.finite(CI) || CI <= 0 || CI >= 1){
     stop("CI must be between 0 and 1.")
@@ -36,7 +39,7 @@ calculateSensitivities <- function(paramSamples, Amax, t_period = NULL, CI = 0.9
     for(i in 1:length(paramSamples$t_mean)){
       
       paramName <- names(paramSamples$t)[i]
-      t_offset <- ifelse(paramName %in% c("Psi", "rho", "S0", "m0", "immR"), 1, 0)
+      t_offset <- ifelse(paramName %in% c("Psi", "rho", "S0", "m0", "immR", "Imm", "immPC"), 1, 0)
       
       focalParam <- paramSamples$t[[i]]
       
@@ -49,6 +52,10 @@ calculateSensitivities <- function(paramSamples, Amax, t_period = NULL, CI = 0.9
     } 
   }
   
+  
+  ## Select immigration parameter and its dependence on local recruitment
+  imm.param <- switch(Immigration, perRecruit = "immR", absolute = "Imm", perCapita = "immPC")
+  imm.factor <- if(Immigration == "perRecruit"){1 + immR}else{rep(1, length(lambda))}
   
   ## Set sample number
   nosamples <- length(lambda)
@@ -79,7 +86,7 @@ calculateSensitivities <- function(paramSamples, Amax, t_period = NULL, CI = 0.9
       
       x <- ifelse(a < Amax, 1, 0)
       
-      sensList$sens_S[i, a] <- n[i, a]*(1 + 0.5*Psi[i, a+x]*rho[i, a+x]*S0[i]*(1 + immR[i]))
+      sensList$sens_S[i, a] <- n[i, a]*(1 + 0.5*Psi[i, a+x]*rho[i, a+x]*S0[i]*imm.factor[i])
       
       sensList$sens_mH[i, a] <- sensList$sens_mO[i, a] <- -exp(-(mH[i, a] + mO[i, a]))*sensList$sens_S[i, a]
       
@@ -90,26 +97,41 @@ calculateSensitivities <- function(paramSamples, Amax, t_period = NULL, CI = 0.9
       }else{
         
         if(a < Amax){
-          sensList$sens_Psi[i, a] <- S[i, a-1]*n[i, a-1]*0.5*rho[i, a]*S0[i]*(1 + immR[i])
-          sensList$sens_rho[i, a] <- S[i, a-1]*n[i, a-1]*0.5*Psi[i, a]*S0[i]*(1 + immR[i])
+          sensList$sens_Psi[i, a] <- S[i, a-1]*n[i, a-1]*0.5*rho[i, a]*S0[i]*imm.factor[i]
+          sensList$sens_rho[i, a] <- S[i, a-1]*n[i, a-1]*0.5*Psi[i, a]*S0[i]*imm.factor[i]
         }else{
-          sensList$sens_Psi[i, a] <- S[i, a]*(n[i, a-1] + n[i, a])*0.5*rho[i, a]*S0[i]*(1 + immR[i])
-          sensList$sens_rho[i, a] <- S[i, a]*(n[i, a-1] + n[i, a])*0.5*Psi[i, a]*S0[i]*(1 + immR[i])
+          sensList$sens_Psi[i, a] <- S[i, a]*(n[i, a-1] + n[i, a])*0.5*rho[i, a]*S0[i]*imm.factor[i]
+          sensList$sens_rho[i, a] <- S[i, a]*(n[i, a-1] + n[i, a])*0.5*Psi[i, a]*S0[i]*imm.factor[i]
         }
       }
       
-      sensList$sens_n[i, a] <-   S[i, a]*(1 + 0.5*Psi[i, a+x]*rho[i, a+x]*S0[i]*(1 + immR[i]))
-      sensList$sens_N[i, a] <- (sensList$sens_n[i, a] - lambda[i]) / (sum(N[i, 1:Amax]))
+      sensList$sens_n[i, a] <-   S[i, a]*(1 + 0.5*Psi[i, a+x]*rho[i, a+x]*S0[i]*imm.factor[i])
+      if(Immigration == "perCapita"){
+        sensList$sens_N[i, a] <- (sensList$sens_n[i, a] - (lambda[i] - immPC[i])) / (sum(N[i, 1:Amax]))
+      }else{
+        sensList$sens_N[i, a] <- (sensList$sens_n[i, a] - lambda[i]) / (sum(N[i, 1:Amax]))
+      }
     } 
     
     sensList$sens_S0[i] <- sum(S[i, 1:(Amax-1)]*Psi[i, 2:Amax]*rho[i, 2:Amax]*n[i, 1:(Amax-1)], 
-                               S[i, Amax]*Psi[i, Amax]*rho[i, Amax]*n[i, Amax])*0.5*(1 + immR[i])
+                               S[i, Amax]*Psi[i, Amax]*rho[i, Amax]*n[i, Amax])*0.5*imm.factor[i]
     
     sensList$sens_m0[i] <- -exp(-m0[i])*sensList$sens_S0[i]
     
     sensList$sens_immR[i] <- sum(S[i, 1:(Amax-1)]*Psi[i, 2:Amax]*rho[i, 2:Amax]*n[i, 1:(Amax-1)], 
                                  S[i, Amax]*Psi[i, Amax]*rho[i, Amax]*n[i, Amax])*0.5*S0[i]
   }
+  
+  
+  ## Replace immigration sensitivity if immigration is independent of recruitment
+  if(Immigration == "absolute"){
+    sensList$sens_immR <- 1/N_tot
+    sensList$sens_N_tot <- -Imm/N_tot^2
+  }
+  if(Immigration == "perCapita"){
+    sensList$sens_immR <- rep(1, nosamples)
+  }
+  names(sensList)[names(sensList) == "sens_immR"] <- paste0("sens_", imm.param)
   
   
   ## Get posterior summaries for transient sensitivities
@@ -173,11 +195,17 @@ calculateSensitivities <- function(paramSamples, Amax, t_period = NULL, CI = 0.9
     elas_S0 = sensList$sens_S0*(S0/lambda),
     elas_m0 = sensList$sens_m0*(m0/lambda),
     
-    elas_immR = sensList$sens_immR*(immR/lambda),
+    elas_immR = sensList[[paste0("sens_", imm.param)]]*(get(imm.param)/lambda),
     
     elas_n = sensList$sens_n*(n/lambda),
     elas_N = sensList$sens_N*(N/lambda)
   )
+  
+  
+  names(elasList)[names(elasList) == "elas_immR"] <- paste0("elas_", imm.param)
+  if(Immigration == "absolute"){
+    elasList$elas_N_tot <- sensList$sens_N_tot*(N_tot/lambda)
+  }
   
   
   ## Get posterior summaries for transient elasticities
@@ -236,10 +264,11 @@ calculateSensitivities <- function(paramSamples, Amax, t_period = NULL, CI = 0.9
   sensResults <- list(sensitivity = list(samples = sensList, 
                                          summaries = postSum_sens),
                       elasticity = list(samples = elasList,
-                                        summaries = postSum_elas))
+                                        summaries = postSum_elas),
+                      Immigration = Immigration)
   
   if(is.null(t_period)){
-    saveRDS(sensResults, file = "Sensitivities.rds")
+    saveRDS(sensResults, file = paste0("Sensitivities", ifelse(Immigration == "perRecruit", "", paste0("_", Immigration)), ".rds"))
   }
   
   return(sensResults)

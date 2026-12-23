@@ -12,6 +12,7 @@
 #' hazard rates. If FALSE, runs LTRE with respect to survival probabilities. 
 #' @param PopStructure logical. If TRUE (default), runs LTRE with respect to population 
 #' proportions (n). If FALSE, runs LTRE with respect to age-specific population numbers (N).
+#' @param Immigration character. Immigration parameterization: perRecruit (default), absolute, or perCapita.
 #' @param CI numeric. Width of the credible interval (default = 0.95).
 #'
 #' @return a list of lists containing results of the LTRE analysis. Object 'contList' 
@@ -24,7 +25,7 @@
 #'
 #' @examples
 
-runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, HazardRates = TRUE, PopStructure = TRUE, CI = 0.95){
+runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, HazardRates = TRUE, PopStructure = TRUE, CI = 0.95, Immigration = "perRecruit"){
 
   #-------#
   # SETUP #
@@ -35,11 +36,20 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
   }
   probs <- c((1-CI)/2, 0.5, 1-(1-CI)/2)
   
+  Immigration <- match.arg(Immigration, c("perRecruit", "absolute", "perCapita"))
+  if(!identical(Immigration, sensitivities$Immigration)){
+    stop("Immigration parameterization does not match that of the sensitivities.")
+  }
+  imm.param <- switch(Immigration, perRecruit = "immR", absolute = "Imm", perCapita = "immPC")
+  
   ## Extract number of samples
   nosamples <- length(paramSamples$t_mean$lambda)
 
   ## List parameters to ignore
-  dropParams <- c("N_tot")
+  dropParams <- setdiff(c("immR", "Imm", "immPC"), imm.param)
+  if(Immigration != "absolute" || !PopStructure){
+    dropParams <- c(dropParams, "N_tot")
+  }
   
   if(HazardRates){
     dropParams <- c(dropParams, "S", "S0")
@@ -56,7 +66,7 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
   dropIdx <- which(names(paramSamples$t) %in% dropParams)
   
   paramList <- paramSamples$t[-dropIdx]
-  sensList <- sensitivities$sensitivity$samples[-dropIdx]
+  sensList <- sensitivities$sensitivity$samples[paste0("sens_", names(paramList))]
   
   ## Set up list of arrays for storing calculated LTRE contributions
   contList <- list()
@@ -107,7 +117,7 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
       }
       
       # Set time interval based on parameter
-      if(names(paramList)[x] %in% c("Psi", "rho", "S0", "m0", "immR")){
+      if(names(paramList)[x] %in% c("Psi", "rho", "S0", "m0", "immR", "Imm", "immPC")){
         tInt <- 2:Tmax
       }else{
         tInt <- 1:(Tmax-1)
@@ -190,7 +200,7 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
   
   
   ## Calculate summed contributions for age-specific parameters
-  sumParams <- names(paramList)[which(!(names(paramList) %in% c("S0", "m0", "immR", "lambda")))] 
+  sumParams <- names(paramList)[sapply(paramList, function(x) length(dim(x)) == 3)] 
   
   for(x in 1:length(sumParams)){
     subList <- contList$cont[which(grepl(paste0(sumParams[x], "_"), names(contList$cont)))]
@@ -218,6 +228,8 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
   contData <- cbind(contData, stringr::str_split_fixed(contData$name, "_", 2))
   colnames(contData) <- c("Variable", "Contribution", "Parameter", "AgeClass")
   
+  contData$Parameter[contData$Variable == "N_tot"] <- "N_tot"
+  contData$AgeClass[contData$Variable == "N_tot"] <- NA
   contData$AgeClass[which(contData$AgeClass == "")] <- NA
   
   
@@ -232,9 +244,10 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
   
   results <- list(contList = contList,
                   contData = contData,
-                  contData_summary = contData_summary)
+                  contData_summary = contData_summary,
+                  Immigration = Immigration)
   
-  saveRDS(results, file = "LTREresults_randomDesign.rds")
+  saveRDS(results, file = paste0("RandomLTRE", ifelse(Immigration == "perRecruit", "", paste0("_", Immigration)), ".rds"))
   
   return(results)
   

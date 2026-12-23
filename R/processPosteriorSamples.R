@@ -33,6 +33,13 @@ processPosteriorSamples <- function(MCMC.samples,
     colnames(out.mat)[ncol(out.mat)] <- paste0("immR[", t, "]")
   }
   
+  ## Yearly immigration rate (immigrants/initial population size)
+  for(t in 2:Tmax){
+    immPC <- out.mat[, paste0("Imm[", t, "]")]/out.mat[, paste0("N.tot[", t-1, "]")]
+    out.mat <- cbind(out.mat, immPC)
+    colnames(out.mat)[ncol(out.mat)] <- paste0("immPC[", t, "]")
+  }
+  
   ## Yearly survival -- if not present
   if(!("S[1, 1]" %in% colnames(out.mat))){
     for(t in 1:(Tmax-1)){
