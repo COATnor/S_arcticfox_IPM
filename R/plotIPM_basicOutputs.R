@@ -93,19 +93,33 @@ plotIPM_basicOutputs <- function(post.data, nim.data, nim.constants,
   dev.off()
   
   ## Other vital rates
-  o.labs <- c("Pregnancy rate", "Fetus number", "Denning survival", "Immigration per capita")
+  o.labs <- c("Pregnancy rate", "Fetus number", "Denning survival", "Immigration rate")
   names(o.labs) <- c("Mu.Psi", "Mu.rho", "Mu.S0", "Mu.immPC")
   
+  imm.ltypes <- c("Per capita" = "dashed", "Per local" = "solid", "Other" = "solid")
+  
   p.o_age <- results %>% 
-    dplyr::filter(ParamName %in% c("Mu.Psi", "Mu.rho", "Mu.S0", "Mu.immPC")) %>%
+    dplyr::filter(ParamName %in% c("Mu.Psi", "Mu.rho", "Mu.S0", "Mu.immPC", "Mu.immPL")) %>%
     dplyr::filter(Age != 0 | is.na(Age)) %>%
-    dplyr::mutate(ParamName = factor(ParamName, levels = c("Mu.Psi", "Mu.rho", "Mu.S0", "Mu.immPC"))) %>%
+    dplyr::mutate(ImmRate = dplyr::case_when(ParamName == "Mu.immPC" ~ "Per capita",
+                                            ParamName == "Mu.immPL" ~ "Per local",
+                                            TRUE ~ "Other"),
+                  ParamName = ifelse(ParamName == "Mu.immPL", "Mu.immPC", ParamName),
+                  ParamName = factor(ParamName, levels = c("Mu.Psi", "Mu.rho", "Mu.S0", "Mu.immPC"))) %>%
     ggplot(aes(x = Value, group = Age)) + 
-    geom_density(aes(color = Age, fill = Age), alpha = 0.5) + 
+    geom_density(data = function(d){dplyr::filter(d, ImmRate == "Other")},
+                 aes(color = Age, fill = Age), alpha = 0.5) + 
+    geom_density(data = function(d){dplyr::filter(d, ImmRate != "Other")},
+                 aes(color = Age, fill = Age, group = ImmRate, linetype = ImmRate), alpha = 0.5,
+                 key_glyph = "path", show.legend = c(colour = FALSE, fill = FALSE, linetype = TRUE)) +
     scale_color_manual(values = plot.colors.age[2:5]) + 
     scale_fill_manual(values = plot.colors.age[2:5]) + 
+    scale_linetype_manual(values = imm.ltypes, breaks = c("Per capita", "Per local"), name = NULL) +
+    guides(color = guide_legend(order = 1), fill = guide_legend(order = 1),
+           linetype = guide_legend(order = 2, override.aes = list(alpha = 1))) +
     facet_wrap(~ ParamName, ncol = 2, scales = "free", labeller = labeller(ParamName = o.labs)) + 
-    theme_bw() + theme(panel.grid = element_blank(), axis.title = element_blank())
+    theme_bw() + theme(panel.grid = element_blank(), axis.title = element_blank(),
+                       legend.box = "vertical")
   
   pdf("Plots/ParamAvg_Reproduction&Immigration.pdf", width = 6, height = 4)
   print(p.o_age) 
@@ -135,7 +149,7 @@ plotIPM_basicOutputs <- function(post.data, nim.data, nim.constants,
   
   # Harvest count panel
   p.H_time <- data.frame(Hcount = colSums(nim.data$C)/(nim.constants$pAgeSex*nim.constants$pLoc), 
-                         Year = as.integer(sub("-.*", "", colnames(nim.data$C)))) %>%
+                         Year = as.integer(sub("[-_].*", "", colnames(nim.data$C)))) %>%
     dplyr::mutate(Year_offset = Year + 0.5) %>% 
     ggplot(aes(x = Year_offset, y = Hcount)) +
     geom_bar(stat = "identity", position = "dodge", fill = viridis::viridis(3)[2]) + 
@@ -232,27 +246,36 @@ plotIPM_basicOutputs <- function(post.data, nim.data, nim.constants,
   
   ## Reproductive and immigration rates over time
   results.sum.VR <- results.sum %>%
-    dplyr::filter(ParamName %in% c("Psi", "rho", "m0t", "immPC") & Year <= minYear+Tmax & Age %in% c(NA, 2)) %>%
-    dplyr::mutate(ParamName = factor(ParamName, levels = c("Psi", "m0t", "rho", "immPC"))) %>%
+    dplyr::filter(ParamName %in% c("Psi", "rho", "m0t", "immPC", "immPL") & Year <= minYear+Tmax & Age %in% c(NA, 2)) %>%
+    dplyr::mutate(ImmRate = dplyr::case_when(ParamName == "immPC" ~ "Per capita",
+                                            ParamName == "immPL" ~ "Per local",
+                                            TRUE ~ "Other"),
+                  ParamName = ifelse(ParamName == "immPL", "immPC", ParamName),
+                  ParamName = factor(ParamName, levels = c("Psi", "m0t", "rho", "immPC"))) %>%
     dplyr::filter(!(ParamName == "mHs" & Year == minYear))
   
   VR.labs <- c("Pregnancy rate (2 year old)", "Fetus number (2 year old)", "Denning mortality",
-               "Immigration per capita")
+               "Immigration rate")
   names(VR.labs) <- c("Psi", "rho", "m0t", "immPC")
   VR.cols <- plot.colors.param[4:7]
   
   
   p.VRs_time <- results.sum.VR %>%
-    ggplot(aes(x = Year, group = ParamName)) + 
-    geom_line(aes(y = median, color = ParamName)) + 
+    ggplot(aes(x = Year, group = interaction(ParamName, ImmRate))) + 
     geom_ribbon(aes(ymin = lCI, ymax = uCI, fill = ParamName), alpha = 0.5) + 
+    geom_line(aes(y = median, color = ParamName, linetype = ImmRate)) + 
     scale_color_manual(values = VR.cols) +
     scale_fill_manual(values = VR.cols) +
+    scale_linetype_manual(values = imm.ltypes, breaks = c("Per capita", "Per local"), name = NULL) +
+    guides(color = "none", fill = "none", linetype = guide_legend(nrow = 1)) +
     scale_x_continuous(breaks = c(minYear:(minYear+Tmax-1)), labels = c(minYear:(minYear+Tmax-1))) + 
     ylab("Estimate") + 
     facet_wrap(~ ParamName, ncol = 1, scales = "free_y", labeller = labeller(ParamName = VR.labs)) + 
     theme_bw() + theme(panel.grid.minor = element_blank(), panel.grid.major.y = element_blank(), 
-                       axis.text.x = element_text(angle = 45, vjust = 0.5), legend.position = "none")
+                       axis.text.x = element_text(angle = 45, vjust = 0.5),
+                       legend.position = "inside", legend.position.inside = c(0.98, 0.23),
+                       legend.justification = c(1, 1), legend.direction = "horizontal",
+                       legend.background = element_blank(), legend.key = element_blank())
   
   
   pdf("Plots/ParamTime_Reproduction&Immigration.pdf", width = 7, height = 7)
