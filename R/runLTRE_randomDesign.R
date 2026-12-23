@@ -12,7 +12,7 @@
 #' hazard rates. If FALSE, runs LTRE with respect to survival probabilities. 
 #' @param PopStructure logical. If TRUE (default), runs LTRE with respect to population 
 #' proportions (n). If FALSE, runs LTRE with respect to age-specific population numbers (N).
-#' @param Immigration character. Immigration parameterization: perRecruit (default), absolute, or perCapita.
+#' @param Immigration character. Immigration parameterization: perCapita (default), absolute, or perRecruit.
 #' @param CI numeric. Width of the credible interval (default = 0.95).
 #'
 #' @return a list of lists containing results of the LTRE analysis. Object 'contList' 
@@ -25,7 +25,7 @@
 #'
 #' @examples
 
-runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, HazardRates = TRUE, PopStructure = TRUE, CI = 0.95, Immigration = "perRecruit"){
+runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, HazardRates = TRUE, PopStructure = TRUE, CI = 0.95, Immigration = "perCapita"){
 
   #-------#
   # SETUP #
@@ -36,17 +36,17 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
   }
   probs <- c((1-CI)/2, 0.5, 1-(1-CI)/2)
   
-  Immigration <- match.arg(Immigration, c("perRecruit", "absolute", "perCapita"))
+  Immigration <- match.arg(Immigration, c("perCapita", "absolute", "perRecruit"))
   if(!identical(Immigration, sensitivities$Immigration)){
     stop("Immigration parameterization does not match that of the sensitivities.")
   }
-  imm.param <- switch(Immigration, perRecruit = "immR", absolute = "Imm", perCapita = "immPC")
+  imm.param <- switch(Immigration, perRecruit = "immPR", absolute = "Imm", perCapita = "immPC")
   
   ## Extract number of samples
   nosamples <- length(paramSamples$t_mean$lambda)
 
   ## List parameters to ignore
-  dropParams <- setdiff(c("immR", "Imm", "immPC"), imm.param)
+  dropParams <- setdiff(c("immPR", "Imm", "immPC"), imm.param)
   if(Immigration != "absolute" || !PopStructure){
     dropParams <- c(dropParams, "N_tot")
   }
@@ -117,7 +117,7 @@ runLTRE_randomDesign <- function(paramSamples, sensitivities, Amax, Tmax, Hazard
       }
       
       # Set time interval based on parameter
-      if(names(paramList)[x] %in% c("Psi", "rho", "S0", "m0", "immR", "Imm", "immPC")){
+      if(names(paramList)[x] %in% c("Psi", "rho", "S0", "m0", "immPR", "Imm", "immPC")){
         tInt <- 2:Tmax
       }else{
         tInt <- 1:(Tmax-1)

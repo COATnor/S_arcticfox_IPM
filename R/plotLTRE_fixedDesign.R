@@ -45,7 +45,7 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates 
   contData_sum <- contData %>%
     dplyr::filter(Variable %in% c("S_sum", "mH_sum", "mO_sum",
                                   "Psi_sum", "rho_sum",
-                                  "S0", "m0", "immR", 
+                                  "S0", "m0", "immPR", 
                                   "n_sum", "N_sum")) %>%
     dplyr::mutate(type = dplyr::case_when(Variable == "S_sum" ~ "Annual survival",
                                           Variable == "mH_sum" ~ "Harvest mortality",
@@ -54,7 +54,7 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates 
                                           Variable == "rho_sum" ~ "Fetus number",
                                           Variable == "S0" ~ "Denning survival",
                                           Variable == "m0" ~ "Denning mortality",
-                                          Variable == "immR" ~ "Immigration rate",
+                                          Variable == "immPR" ~ "Immigration per recruit",
                                           Variable == "n_sum" ~ "Population structure",
                                           Variable == "N_sum" ~ "Population size"))
   
@@ -63,11 +63,11 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates 
   if(HazardRates){
     typeList <- c("Harvest mortality", "Natural mortality",
                   "Pregnancy rate", "Fetus number",
-                  "Denning mortality", "Immigration rate")
+                  "Denning mortality", "Immigration per recruit")
   }else{
     typeList <- c("Annual survival", 
                   "Pregnancy rate", "Fetus number",
-                  "Denning survival", "Immigration rate")
+                  "Denning survival", "Immigration per recruit")
   }
   
   if(PopStructure){
@@ -83,12 +83,12 @@ plotLTRE_fixedDesign <- function(LTRE_results, Amax, Tmax, minYear, HazardRates 
   contData$Variable <- factor(contData$Variable, levels = c(paste0("S_", 1:Amax), paste0("mH_", 1:Amax), paste0("mO_", 1:Amax),
                                                             "S_adult", "mH_adult", "mO_adult",
                                                             paste0("Psi_", 1:Amax), paste0("rho_", 1:Amax), 
-                                                            "S0", "m0", "immR", paste0("n_", 1:Amax), paste0("N_", 1:Amax),
+                                                            "S0", "m0", "immPR", paste0("n_", 1:Amax), paste0("N_", 1:Amax),
                                                             "S_sum", "mH_sum", "mO_sum", "Psi_sum", "rho_sum", "n_sum", "N_sum"))
   
   contData_sum$Variable <- factor(contData_sum$Variable, levels = c("S_sum", "mH_sum", "mO_sum", 
                                                                     "Psi_sum", "rho_sum", "S0", "m0",
-                                                                    "immR", "n_sum", "N_sum"))
+                                                                    "immPR", "n_sum", "N_sum"))
   
   #---------------------------------------------#
   # Plot contributions - Stacked bar/line plots #

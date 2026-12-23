@@ -96,7 +96,7 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
   sensitivities <- calculateSensitivities(paramSamples = paramSamples,
                                           Amax = Amax,
                                           t_period = t_pair,
-                                          CI = CI)
+                                          CI = CI, Immigration = "perRecruit")
   
   sensList <- sensitivities$sensitivity$samples[paste0("sens_", names(paramList))]
   
@@ -119,7 +119,7 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
       }
       
       # Set time interval based on parameter
-      if(names(paramList)[x] %in% c("Psi", "rho", "S0", "m0", "immR")){
+      if(names(paramList)[x] %in% c("Psi", "rho", "S0", "m0", "immPR")){
         tInt <- t_pair + 1
       }else{
         tInt <- t_pair
@@ -186,7 +186,7 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
   
   
   ## Calculate summed contributions for age-specific parameters
-  sumParams <- names(paramList)[which(!(names(paramList) %in% c("S0", "m0", "immR", "lambda")))] 
+  sumParams <- names(paramList)[which(!(names(paramList) %in% c("S0", "m0", "immPR", "lambda")))] 
   
   for(x in 1:length(sumParams)){
     subList <- contList$cont[which(grepl(paste0(sumParams[x], "_"), names(contList$cont)))]

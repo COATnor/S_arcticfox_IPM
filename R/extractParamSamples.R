@@ -33,7 +33,7 @@ extractParamSamples <- function(sampleMat, Amax, Tmax){
   # Time-varying vital rates
   S <- mH <- mO <- array(NA, dim = c(nosamples, Amax, Tmax-1))
   Psi <- rho <- array(NA, dim = c(nosamples, Amax, Tmax))
-  S0 <- m0 <- immR <- Imm <- immPC <- matrix(NA, nrow = nosamples, ncol = Tmax)
+  S0 <- m0 <- immPR <- Imm <- immPC <- matrix(NA, nrow = nosamples, ncol = Tmax)
 
   # Time-varying population sizes and growth rates
   N <- n <- array(NA, dim = c(nosamples, Amax, Tmax))
@@ -61,7 +61,7 @@ extractParamSamples <- function(sampleMat, Amax, Tmax){
       m0[i, t] <- out.mat[i, paste0("m0t[", t, "]")]
       
       if(t > 1){
-        immR[i, t] <- out.mat[i, paste0("immR[", t, "]")]
+        immPR[i, t] <- out.mat[i, paste0("immPR[", t, "]")]
         Imm[i, t] <- out.mat[i, paste0("Imm[", t, "]")]
         immPC[i, t] <- out.mat[i, paste0("immPC[", t, "]")]
       }
@@ -99,7 +99,7 @@ extractParamSamples <- function(sampleMat, Amax, Tmax){
   S0_mean <- rowMeans(S0[, 2:Tmax, drop = FALSE], na.rm = T)
   m0_mean <- rowMeans(m0[, 2:Tmax, drop = FALSE], na.rm = T)
   
-  immR_mean <- rowMeans(immR[, 2:Tmax, drop = FALSE], na.rm = T)
+  immPR_mean <- rowMeans(immPR[, 2:Tmax, drop = FALSE], na.rm = T)
   
   Imm_mean <- rowMeans(Imm[, 2:Tmax, drop = FALSE])
   immPC_mean <- rowMeans(immPC[, 2:Tmax, drop = FALSE])
@@ -118,7 +118,7 @@ extractParamSamples <- function(sampleMat, Amax, Tmax){
              rho = rho,
              S0 = S0,
              m0 = m0,
-             immR = immR,
+             immPR = immPR,
              n = n,
              N = N, 
              N_tot = N_tot,
@@ -133,7 +133,7 @@ extractParamSamples <- function(sampleMat, Amax, Tmax){
                   rho = rho_mean,
                   S0 = S0_mean,
                   m0 = m0_mean,
-                  immR = immR_mean,
+                  immPR = immPR_mean,
                   n = n_mean,
                   N = N_mean, 
                   N_tot = N_tot_mean,

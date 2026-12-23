@@ -23,8 +23,8 @@ plotSensitivities <- function(sensitivities, Amax, PopStructure = TRUE, CI = 0.9
   
   ## Specify immigration parameter and label
   Immigration <- sensitivities$Immigration
-  imm.param <- switch(Immigration, perRecruit = "immR", absolute = "Imm", perCapita = "immPC")
-  imm.label <- switch(Immigration, perRecruit = "Immigration rate", absolute = "Immigration", perCapita = "Immigration per capita")
+  imm.param <- switch(Immigration, perRecruit = "immPR", absolute = "Imm", perCapita = "immPC")
+  imm.label <- switch(Immigration, perRecruit = "Immigration per recruit", absolute = "Immigration", perCapita = "Immigration per capita")
   size.panel <- Immigration == "absolute" & PopStructure
   file.suffix <- ifelse(Immigration == "perRecruit", "", paste0("_", Immigration))
   

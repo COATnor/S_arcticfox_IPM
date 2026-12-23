@@ -45,18 +45,6 @@ processPosteriorSamples <- function(MCMC.samples,
     colnames(out.mat)[ncol(out.mat)] <- paste0("immPC[", t, "]")
   }
   
-  ## Yearly immigration rate (immigrants/local population size)
-  Nlocal <- out.mat[, paste0("N.tot[", 2:Tmax, "]"), drop = FALSE] - out.mat[, paste0("Imm[", 2:Tmax, "]"), drop = FALSE]
-  immPL <- out.mat[, paste0("Imm[", 2:Tmax, "]"), drop = FALSE]/Nlocal
-  immPL[which(Nlocal <= 0)] <- NA
-  colnames(immPL) <- paste0("immPL[", 2:Tmax, "]")
-  out.mat <- cbind(out.mat, immPL)
-  
-  ## Average immigration rate (immigrants/local population size)
-  Mu.immPL <- rowMeans(immPL)
-  out.mat <- cbind(out.mat, Mu.immPL)
-  colnames(out.mat)[ncol(out.mat)] <- "Mu.immPL"
-  
   ## Yearly survival -- if not present
   if(!("S[1, 1]" %in% colnames(out.mat))){
     for(t in 1:(Tmax-1)){

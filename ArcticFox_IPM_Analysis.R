@@ -474,7 +474,7 @@ plotIPM_ageEffects(MCMC.samples = IPM.out,
 CI <- 0.95
 HazardRates <- TRUE
 PopStructure <- TRUE
-Immigration <- "absolute" # "absolute", "perCapita", "perRecruit"
+Immigration <- "perCapita" # "perCapita", "absolute", "perRecruit"
 
 ## Extract parameter samples
 paramSamples <- extractParamSamples(sampleMat = post.data$sampleMat,

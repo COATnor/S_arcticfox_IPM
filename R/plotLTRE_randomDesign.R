@@ -20,8 +20,8 @@ plotLTRE_randomDesign <- function(LTRE_results, Amax, HazardRates = TRUE, PopStr
   
   ## Specify immigration parameter and label
   Immigration <- LTRE_results$Immigration
-  imm.param <- switch(Immigration, perRecruit = "immR", absolute = "Imm", perCapita = "immPC")
-  imm.label <- switch(Immigration, perRecruit = "Immigration rate", absolute = "Immigration", perCapita = "Immigration per capita")
+  imm.param <- switch(Immigration, perRecruit = "immPR", absolute = "Imm", perCapita = "immPC")
+  imm.label <- switch(Immigration, perRecruit = "Immigration per recruit", absolute = "Immigration", perCapita = "Immigration per capita")
   size.panel <- Immigration == "absolute" & PopStructure
   file.suffix <- ifelse(Immigration == "perRecruit", "", paste0("_", Immigration))
   

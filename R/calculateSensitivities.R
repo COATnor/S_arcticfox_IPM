@@ -5,7 +5,7 @@
 #' @param Amax integer. Number of age classes. 
 #' @param t_period integer vector. Optional argument for specifying the years
 #' to use for calculating sensitivities. 
-#' @param Immigration character. Immigration parameterization: perRecruit (default), absolute, or perCapita.
+#' @param Immigration character. Immigration parameterization: perCapita (default), absolute, or perRecruit.
 #' @param CI numeric. Width of the credible interval (default = 0.95).
 #' @return a list of lists containing posterior samples for transient 
 #' sensitivities and elasticities for all vital rate parameters as well as
@@ -15,9 +15,9 @@
 #'
 #' @examples
 
-calculateSensitivities <- function(paramSamples, Amax, t_period = NULL, CI = 0.95, Immigration = "perRecruit"){
+calculateSensitivities <- function(paramSamples, Amax, t_period = NULL, CI = 0.95, Immigration = "perCapita"){
   
-  Immigration <- match.arg(Immigration, c("perRecruit", "absolute", "perCapita"))
+  Immigration <- match.arg(Immigration, c("perCapita", "absolute", "perRecruit"))
   
   if(length(CI) != 1 || !is.finite(CI) || CI <= 0 || CI >= 1){
     stop("CI must be between 0 and 1.")
@@ -39,7 +39,7 @@ calculateSensitivities <- function(paramSamples, Amax, t_period = NULL, CI = 0.9
     for(i in 1:length(paramSamples$t_mean)){
       
       paramName <- names(paramSamples$t)[i]
-      t_offset <- ifelse(paramName %in% c("Psi", "rho", "S0", "m0", "immR", "Imm", "immPC"), 1, 0)
+      t_offset <- ifelse(paramName %in% c("Psi", "rho", "S0", "m0", "immPR", "Imm", "immPC"), 1, 0)
       
       focalParam <- paramSamples$t[[i]]
       
@@ -54,8 +54,8 @@ calculateSensitivities <- function(paramSamples, Amax, t_period = NULL, CI = 0.9
   
   
   ## Select immigration parameter and its dependence on local recruitment
-  imm.param <- switch(Immigration, perRecruit = "immR", absolute = "Imm", perCapita = "immPC")
-  imm.factor <- if(Immigration == "perRecruit"){1 + immR}else{rep(1, length(lambda))}
+  imm.param <- switch(Immigration, perRecruit = "immPR", absolute = "Imm", perCapita = "immPC")
+  imm.factor <- if(Immigration == "perRecruit"){1 + immPR}else{rep(1, length(lambda))}
   
   ## Set sample number
   nosamples <- length(lambda)
@@ -72,7 +72,7 @@ calculateSensitivities <- function(paramSamples, Amax, t_period = NULL, CI = 0.9
     sens_S0 = rep(NA, nosamples),
     sens_m0 = rep(NA, nosamples),
     
-    sens_immR = rep(NA, nosamples),
+    sens_immPR = rep(NA, nosamples),
     
     sens_n = matrix(NA, nrow = nosamples, ncol = Amax),
     sens_N = matrix(NA, nrow = nosamples, ncol = Amax)
@@ -118,20 +118,20 @@ calculateSensitivities <- function(paramSamples, Amax, t_period = NULL, CI = 0.9
     
     sensList$sens_m0[i] <- -exp(-m0[i])*sensList$sens_S0[i]
     
-    sensList$sens_immR[i] <- sum(S[i, 1:(Amax-1)]*Psi[i, 2:Amax]*rho[i, 2:Amax]*n[i, 1:(Amax-1)], 
+    sensList$sens_immPR[i] <- sum(S[i, 1:(Amax-1)]*Psi[i, 2:Amax]*rho[i, 2:Amax]*n[i, 1:(Amax-1)], 
                                  S[i, Amax]*Psi[i, Amax]*rho[i, Amax]*n[i, Amax])*0.5*S0[i]
   }
   
   
   ## Replace immigration sensitivity if immigration is independent of recruitment
   if(Immigration == "absolute"){
-    sensList$sens_immR <- 1/N_tot
+    sensList$sens_immPR <- 1/N_tot
     sensList$sens_N_tot <- -Imm/N_tot^2
   }
   if(Immigration == "perCapita"){
-    sensList$sens_immR <- rep(1, nosamples)
+    sensList$sens_immPR <- rep(1, nosamples)
   }
-  names(sensList)[names(sensList) == "sens_immR"] <- paste0("sens_", imm.param)
+  names(sensList)[names(sensList) == "sens_immPR"] <- paste0("sens_", imm.param)
   
   
   ## Get posterior summaries for transient sensitivities
@@ -195,14 +195,14 @@ calculateSensitivities <- function(paramSamples, Amax, t_period = NULL, CI = 0.9
     elas_S0 = sensList$sens_S0*(S0/lambda),
     elas_m0 = sensList$sens_m0*(m0/lambda),
     
-    elas_immR = sensList[[paste0("sens_", imm.param)]]*(get(imm.param)/lambda),
+    elas_immPR = sensList[[paste0("sens_", imm.param)]]*(get(imm.param)/lambda),
     
     elas_n = sensList$sens_n*(n/lambda),
     elas_N = sensList$sens_N*(N/lambda)
   )
   
   
-  names(elasList)[names(elasList) == "elas_immR"] <- paste0("elas_", imm.param)
+  names(elasList)[names(elasList) == "elas_immPR"] <- paste0("elas_", imm.param)
   if(Immigration == "absolute"){
     elasList$elas_N_tot <- sensList$sens_N_tot*(N_tot/lambda)
   }
