@@ -100,11 +100,11 @@ N_4_mean <- rowMeans(N_4[,1:22])
 N_5_mean <- rowMeans(N_5[,1:22])
 N_tot_mean <- rowMeans(N_tot[,1:22])
 
-n_1_mean <- rowMeans(N_1)/rowMeans(N_tot)
-n_2_mean <- rowMeans(N_2)/rowMeans(N_tot)
-n_3_mean <- rowMeans(N_3)/rowMeans(N_tot)
-n_4_mean <- rowMeans(N_4)/rowMeans(N_tot)
-n_5_mean <- rowMeans(N_5)/rowMeans(N_tot)
+n_1_mean <- rowMeans(N_1[,1:22])/rowMeans(N_tot[,1:22])
+n_2_mean <- rowMeans(N_2[,1:22])/rowMeans(N_tot[,1:22])
+n_3_mean <- rowMeans(N_3[,1:22])/rowMeans(N_tot[,1:22])
+n_4_mean <- rowMeans(N_4[,1:22])/rowMeans(N_tot[,1:22])
+n_5_mean <- rowMeans(N_5[,1:22])/rowMeans(N_tot[,1:22])
 
 ## Make average immigrant numbers
 Imm_mean <- rowMeans(Imm[,2:23])
@@ -183,31 +183,31 @@ for(i in 1:nosamples){
 
 	sens_Sa[i] <- (0.5*Psi3_mean[i]*rho3_mean[i]*S0_mean[i] + 1)*n_2_mean[i] + (0.5*Psi4_mean[i]*rho4_mean[i]*S0_mean[i] + 1)*n_3_mean[i] + (0.5*Psi5_mean[i]*rho5_mean[i]*S0_mean[i] + 1)*(n_4_mean[i] + n_5_mean[i])
 	
-	sens_mHa[i] <- -exp(-(mHa_mean[i] + mOa_mean[i]))*sens_Sj[i]
+	sens_mHa[i] <- -exp(-(mHa_mean[i] + mOa_mean[i]))*sens_Sa[i]
 	sens_mOa[i] <- sens_mHa[i] 
 
 
-	sens_S0[i] <- 0.5*(Psi2_mean[i]*rho2_mean[i]*n_1_mean[i] + Psi3_mean[i]*rho3_mean[i]*n_2_mean[i] + Psi4_mean[i]*rho4_mean[i]*n_3_mean[i] + Psi5_mean[i]*rho5_mean[i]*(n_4_mean[i] + n_5_mean[i]))
+	sens_S0[i] <- 0.5*(Psi2_mean[i]*rho2_mean[i]*Sj_mean[i]*n_1_mean[i] + Psi3_mean[i]*rho3_mean[i]*Sa_mean[i]*n_2_mean[i] + Psi4_mean[i]*rho4_mean[i]*Sa_mean[i]*n_3_mean[i] + Psi5_mean[i]*rho5_mean[i]*Sa_mean[i]*(n_4_mean[i] + n_5_mean[i]))
 	
 	sens_m0[i] <- -exp(-m0_mean[i])*sens_S0[i]
 
 
-	sens_Psi2[i] <- 0.5*S0_mean[i]*rho2_mean[i]*n_1_mean[i]
+	sens_Psi2[i] <- 0.5*S0_mean[i]*rho2_mean[i]*Sj_mean[i]*n_1_mean[i]
 	
-	sens_Psi3[i] <- 0.5*S0_mean[i]*rho3_mean[i]*n_2_mean[i]
+	sens_Psi3[i] <- 0.5*S0_mean[i]*rho3_mean[i]*Sa_mean[i]*n_2_mean[i]
 	
-	sens_Psi4[i] <- 0.5*S0_mean[i]*rho4_mean[i]*n_3_mean[i]
+	sens_Psi4[i] <- 0.5*S0_mean[i]*rho4_mean[i]*Sa_mean[i]*n_3_mean[i]
 	
-	sens_Psi5[i] <- 0.5*S0_mean[i]*rho5_mean[i]*(n_4_mean[i] + n_5_mean[i])
+	sens_Psi5[i] <- 0.5*S0_mean[i]*rho5_mean[i]*Sa_mean[i]*(n_4_mean[i] + n_5_mean[i])
 
 
-	sens_rho2[i] <- 0.5*S0_mean[i]*Psi2_mean[i]*n_1_mean[i]
+	sens_rho2[i] <- 0.5*S0_mean[i]*Psi2_mean[i]*Sj_mean[i]*n_1_mean[i]
 	
-	sens_rho3[i] <- 0.5*S0_mean[i]*Psi3_mean[i]*n_2_mean[i]
+	sens_rho3[i] <- 0.5*S0_mean[i]*Psi3_mean[i]*Sa_mean[i]*n_2_mean[i]
 	
-	sens_rho4[i] <- 0.5*S0_mean[i]*Psi4_mean[i]*n_3_mean[i]
+	sens_rho4[i] <- 0.5*S0_mean[i]*Psi4_mean[i]*Sa_mean[i]*n_3_mean[i]
 	
-	sens_rho5[i] <- 0.5*S0_mean[i]*Psi5_mean[i]*(n_4_mean[i] + n_5_mean[i])
+	sens_rho5[i] <- 0.5*S0_mean[i]*Psi5_mean[i]*Sa_mean[i]*(n_4_mean[i] + n_5_mean[i])
 
 
 	sens_N_1[i] <- (Sj_mean[i]*(0.5*Psi2_mean[i]*rho2_mean[i]*S0_mean[i] + 1) - lambda_mean[i]) / N_tot_mean[i]
@@ -314,7 +314,7 @@ for(i in 1:nosamples){
   					rho2[i,2:noyears],
   					rho3[i,2:noyears],
   					rho4[i,2:noyears],
-  					Psi5[i,2:noyears],
+  					rho5[i,2:noyears],
                     N_1[i,1:(noyears-1)],
                     N_2[i,1:(noyears-1)],
                     N_3[i,1:(noyears-1)],

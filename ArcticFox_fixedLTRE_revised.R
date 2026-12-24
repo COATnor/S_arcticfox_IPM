@@ -63,7 +63,7 @@ fixedD.LTRE = function(t1, t2){
 	
 
 	## Extract immigrant numbers for relevant time-steps (all samples)
-	Imm <- cbind(out.mat[, paste("Imm[", t1, "]", sep="")], out.mat[, paste("Imm[", t2, "]", sep="")])
+	Imm <- cbind(out.mat[, paste("Imm[", t1+1, "]", sep="")], out.mat[, paste("Imm[", t2+1, "]", sep="")])
 
 	
 	## Calculate population proportions and growth rates
@@ -86,21 +86,21 @@ fixedD.LTRE = function(t1, t2){
 	sens_mOj <- sens_mHj
 
 	sens_Sa <- (0.5*rowMeans(Psi3)*rowMeans(rho3)*rowMeans(S0) + 1)*rowMeans(n_2) + (0.5*rowMeans(Psi4)*rowMeans(rho4)*rowMeans(S0) + 1)*rowMeans(n_3) + (0.5*rowMeans(Psi5)*rowMeans(rho5)*rowMeans(S0) + 1)*rowMeans(n_4 + n_5)
-	sens_mHa <- -exp(-(rowMeans(mHa) + rowMeans(mOa)))*sens_Sj
+	sens_mHa <- -exp(-(rowMeans(mHa) + rowMeans(mOa)))*sens_Sa
 	sens_mOa <- sens_mHa 
 
-	sens_S0 <- 0.5*(rowMeans(Psi2)*rowMeans(rho2)*rowMeans(n_1) + rowMeans(Psi3)*rowMeans(rho3)*rowMeans(n_2) + rowMeans(Psi4)*rowMeans(rho4)*rowMeans(n_3) + rowMeans(Psi5)*rowMeans(rho5)*rowMeans(n_4 + n_5))
+	sens_S0 <- 0.5*(rowMeans(Psi2)*rowMeans(rho2)*rowMeans(Sj)*rowMeans(n_1) + rowMeans(Psi3)*rowMeans(rho3)*rowMeans(Sa)*rowMeans(n_2) + rowMeans(Psi4)*rowMeans(rho4)*rowMeans(Sa)*rowMeans(n_3) + rowMeans(Psi5)*rowMeans(rho5)*rowMeans(Sa)*rowMeans(n_4 + n_5))
 	sens_m0 <- -exp(-rowMeans(m0))*sens_S0
 
-	sens_Psi2 <- 0.5*rowMeans(S0)*rowMeans(rho2)*rowMeans(n_1)
-	sens_Psi3 <- 0.5*rowMeans(S0)*rowMeans(rho3)*rowMeans(n_2)
-	sens_Psi4 <- 0.5*rowMeans(S0)*rowMeans(rho4)*rowMeans(n_3)
-	sens_Psi5 <- 0.5*rowMeans(S0)*rowMeans(rho5)*rowMeans(n_4 + n_5)
+	sens_Psi2 <- 0.5*rowMeans(S0)*rowMeans(rho2)*rowMeans(Sj)*rowMeans(n_1)
+	sens_Psi3 <- 0.5*rowMeans(S0)*rowMeans(rho3)*rowMeans(Sa)*rowMeans(n_2)
+	sens_Psi4 <- 0.5*rowMeans(S0)*rowMeans(rho4)*rowMeans(Sa)*rowMeans(n_3)
+	sens_Psi5 <- 0.5*rowMeans(S0)*rowMeans(rho5)*rowMeans(Sa)*rowMeans(n_4 + n_5)
 
-	sens_rho2 <- 0.5*rowMeans(S0)*rowMeans(Psi2)*rowMeans(n_1)
-	sens_rho3 <- 0.5*rowMeans(S0)*rowMeans(Psi3)*rowMeans(n_2)
-	sens_rho4 <- 0.5*rowMeans(S0)*rowMeans(Psi4)*rowMeans(n_3)
-	sens_rho5 <- 0.5*rowMeans(S0)*rowMeans(Psi5)*rowMeans(n_4 + n_5)
+	sens_rho2 <- 0.5*rowMeans(S0)*rowMeans(Psi2)*rowMeans(Sj)*rowMeans(n_1)
+	sens_rho3 <- 0.5*rowMeans(S0)*rowMeans(Psi3)*rowMeans(Sa)*rowMeans(n_2)
+	sens_rho4 <- 0.5*rowMeans(S0)*rowMeans(Psi4)*rowMeans(Sa)*rowMeans(n_3)
+	sens_rho5 <- 0.5*rowMeans(S0)*rowMeans(Psi5)*rowMeans(Sa)*rowMeans(n_4 + n_5)
 
 	sens_N_1 <- (rowMeans(Sj)*(0.5*rowMeans(Psi2)*rowMeans(rho2)*rowMeans(S0) + 1) - rowMeans(lambda)) / rowMeans(N_tot[,1:2])
 	sens_N_2 <- (rowMeans(Sa)*(0.5*rowMeans(Psi3)*rowMeans(rho3)*rowMeans(S0) + 1) - rowMeans(lambda)) / rowMeans(N_tot[,1:2])
