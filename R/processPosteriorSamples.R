@@ -22,16 +22,40 @@ processPosteriorSamples <- function(MCMC.samples,
   #---------------------------------#
   
   ## Average immigration rate (immigrants/local recruit)
-  Mu.immR <- rowMeans(out.mat[, paste0("Imm[", 2:Tmax, "]"), drop = FALSE]/out.mat[, paste0("R.tot[", 2:Tmax, "]"), drop = FALSE])
-  out.mat <- cbind(out.mat, Mu.immR)
-  colnames(out.mat)[ncol(out.mat)] <- "Mu.immR"
+  Mu.immPR <- rowMeans(out.mat[, paste0("Imm[", 2:Tmax, "]"), drop = FALSE]/out.mat[, paste0("R.tot[", 2:Tmax, "]"), drop = FALSE])
+  out.mat <- cbind(out.mat, Mu.immPR)
+  colnames(out.mat)[ncol(out.mat)] <- "Mu.immPR"
   
   ## Yearly immigration rate (immigrants/local recruits)
   for(t in 2:Tmax){
-    immR <- out.mat[, paste0("Imm[", t, "]")]/out.mat[, paste0("R.tot[", t, "]")]
-    out.mat <- cbind(out.mat, immR)
-    colnames(out.mat)[ncol(out.mat)] <- paste0("immR[", t, "]")
+    immPR <- out.mat[, paste0("Imm[", t, "]")]/out.mat[, paste0("R.tot[", t, "]")]
+    out.mat <- cbind(out.mat, immPR)
+    colnames(out.mat)[ncol(out.mat)] <- paste0("immPR[", t, "]")
   }
+  
+  ## Average immigration rate (immigrants/initial population size)
+  Mu.immPC <- rowMeans(out.mat[, paste0("Imm[", 2:Tmax, "]"), drop = FALSE]/out.mat[, paste0("N.tot[", 1:(Tmax-1), "]"), drop = FALSE])
+  out.mat <- cbind(out.mat, Mu.immPC)
+  colnames(out.mat)[ncol(out.mat)] <- "Mu.immPC"
+  
+  ## Yearly immigration rate (immigrants/initial population size)
+  for(t in 2:Tmax){
+    immPC <- out.mat[, paste0("Imm[", t, "]")]/out.mat[, paste0("N.tot[", t-1, "]")]
+    out.mat <- cbind(out.mat, immPC)
+    colnames(out.mat)[ncol(out.mat)] <- paste0("immPC[", t, "]")
+  }
+  
+  ## Yearly immigration rate (immigrants/local population size)
+  Nlocal <- out.mat[, paste0("N.tot[", 2:Tmax, "]"), drop = FALSE] - out.mat[, paste0("Imm[", 2:Tmax, "]"), drop = FALSE]
+  immPL <- out.mat[, paste0("Imm[", 2:Tmax, "]"), drop = FALSE]/Nlocal
+  immPL[which(Nlocal <= 0)] <- NA
+  colnames(immPL) <- paste0("immPL[", 2:Tmax, "]")
+  out.mat <- cbind(out.mat, immPL)
+  
+  ## Average immigration rate (immigrants/local population size)
+  Mu.immPL <- rowMeans(immPL)
+  out.mat <- cbind(out.mat, Mu.immPL)
+  colnames(out.mat)[ncol(out.mat)] <- "Mu.immPL"
   
   ## Yearly survival -- if not present
   if(!("S[1, 1]" %in% colnames(out.mat))){

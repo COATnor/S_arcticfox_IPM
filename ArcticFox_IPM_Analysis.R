@@ -474,6 +474,7 @@ plotIPM_ageEffects(MCMC.samples = IPM.out,
 CI <- 0.95
 HazardRates <- TRUE
 PopStructure <- TRUE
+Immigration <- "perCapita" # "perCapita", "absolute", "perRecruit"
 
 ## Extract parameter samples
 paramSamples <- extractParamSamples(sampleMat = post.data$sampleMat,
@@ -483,7 +484,8 @@ paramSamples <- extractParamSamples(sampleMat = post.data$sampleMat,
 ## Calculate sensitivities and elasticities
 sensitivities <- calculateSensitivities(paramSamples = paramSamples,
                                         Amax = Amax, 
-                                        CI = CI)
+                                        CI = CI, Immigration = Immigration,
+                                        HazardRates = HazardRates)
 
 ## Plot sensitivities
 plotSensitivities(sensitivities = sensitivities,
@@ -497,33 +499,42 @@ randomLTRE <- runLTRE_randomDesign(paramSamples = paramSamples,
                                    Amax = Amax, Tmax = Tmax, 
                                    HazardRates = HazardRates, 
                                    PopStructure = PopStructure,
-                                   CI = CI)
+                                   CI = CI, Immigration = Immigration)
 
 ## Plot results from random design LTRE
 plotLTRE_randomDesign(LTRE_results = randomLTRE,
                       Amax = Amax,
                       HazardRates = HazardRates,
-                      PopStructure = PopStructure,
-                      ylim = c(-0.4, 1))
+                      PopStructure = PopStructure)
 
-## Summarize temporal variance and covariance contributions
-varCont <- summarizeLTRE_variance(LTRE_results = randomLTRE,
-                                   paramSamples = paramSamples,
-                                   sensitivities = sensitivities,
-                                   Amax = Amax, CI = CI, save = TRUE)
+## Check approximation quality of random design LTRE
+randomLTRE.check <- checkLTRE_randomDesign(LTRE_results = randomLTRE,
+                                             paramSamples = paramSamples,
+                                             Amax = Amax, Tmax = Tmax, CI = CI)
+
+## Optional: Summarize temporal variance and covariance contributions
+# varCont <- summarizeLTRE_variance(LTRE_results = randomLTRE,
+#                                    paramSamples = paramSamples,
+#                                    sensitivities = sensitivities,
+#                                    Amax = Amax, CI = CI, save = TRUE)
 
 ## Run fixed design LTRE
 fixedLTRE <- runLTRE_fixedDesign_allYears(paramSamples = paramSamples, 
                                           Amax = Amax, Tmax = Tmax, 
                                           HazardRates = HazardRates, 
                                           PopStructure = PopStructure,
-                                          CI = CI)
+                                          CI = CI, Immigration = Immigration)
 
 ## Plot results from fixed design LTRE
 plotLTRE_fixedDesign(LTRE_results = fixedLTRE, 
                      Amax = Amax, Tmax = Tmax, minYear = minYear, 
                      HazardRates = HazardRates, 
                      PopStructure = PopStructure)
+
+## Check approximation quality of fixed design LTRE
+fixedLTRE.check <- checkLTRE_fixedDesign(LTRE_results = fixedLTRE,
+                                           paramSamples = paramSamples,
+                                           Amax = Amax, Tmax = Tmax, minYear = minYear, CI = CI)
 
 ## Calculate post-hoc parameter correlations to check for signs of density dependence
 calculate_p.hoc_param.corr(MCMC.samples = IPM.out, 

@@ -1,0 +1,817 @@
+---
+title: "Revision of the transient LTRE analyses for the arctic fox IPM"
+date: "2026-12-24"
+format:
+  html:
+    toc: true
+    number-sections: true
+    code-fold: true
+    code-summary: "Show R code"
+    embed-resources: true
+execute:
+  warning: false
+  message: false
+---
+
+## Background and scope
+
+In [Nater et al. (2021)](https://doi.org/10.1002/ecs2.3546), we used an integrated population model (IPM) to study the dynamics of arctic foxes (*Vulpes lagopus*) in Svalbard over the period 1997–2019. To investigate the demographic drivers of population dynamics, we used transient life table response experiments (tLTREs) following [Koons et al. (2016)](https://doi.org/10.1111/ele.12628) and [Koons et al. (2017)](https://doi.org/10.1002/eap.1594). As part of revising the IPM workflow and extending the analysis to 2024, we have revisited the tLTRE implementation, using the more recent, function-based workflow developed for red foxes (Nater et al., [2026](https://doi.org/10.1002/eap.70153)) as a starting point.
+
+There are two main reasons for documenting the revision separately: (1) in working through the demographic projection and its derivatives, we identified a few coding errors in the original arctic fox analyses; and (2) we found that the way in which we parameterize immigration for the tLTRE has substantial consequences for the performance and interpretation of the analysis. Importantly, the parameterization of immigration matters not only within the LTRE code, but how it is parameterized for estimation in the IPM also appears to have substantial impact on the degree of variance attributed to it and hence its calculated LTRE contributions. 
+
+In the following, we outline the issues, explain what we changed and why, and assess to what extent the changes affect the tLTRE results. We distinguish between three types of changes:
+
+- **Confirmed coding errors:** discrepancies between the original calculations and the demographic projection or the intended tLTRE formulation
+- **Reference-condition refinements:** changes that make the point at which we evaluate sensitivities consistent with the parameters used in the analysis
+- **Safeguards:** checks and other adjustments facilitating robust application of the code to different model fits
+
+We also evaluate three different ways of including immigration in the tLTREs: as absolute immigrant numbers, per capita immigration rate, or per recruit immigration rate. This is a methodological choice rather than a correction of an error in the original absolute-immigration formulation.
+
+The workflow revision was carried out on the `fix_LTRE` branch of [the arctic fox IPM repository](https://github.com/COATnor/S_arcticfox_IPM). References to commits below point to individual commits, rather than to the branch, so that the relevant changes can be traced after merging. Two fits of the revised IPM are used in the comparisons: one using data from 1997–2019 and another using data from 1997–2024. The former permits comparison with the original analysis without confounding methodological changes with the extension of the study period; there are some discrepancies, however, due to these fits using updated data from the COAT database as opposed to the original data input files (differences are minimal, however, as tracked in https://github.com/COATnor/S_arcticfox_IPM/issues/11). The original archived LTRE results from the 2021 publication are used as a separate benchmark, not as a draw-by-draw match to the revised fit. Neither the original immigration model nor the alternative priors discussed at the end of this document are implemented by this LTRE revision.
+
+### Reproducing the examples
+
+The code snippets illustrating the workflow in the remainder of this document assume that the required R packages are loaded and that the functions in the repository's `R` folder have been sourced. We need posterior samples from a fitted IPM; no refitting of the IPM is necessary to run any of the LTRE analyses.
+
+The figure and table chunks in this document use the summary data and grouped contributions prepared by the companion script `prepare_LTRE_vignette_data.R`. The exported files are provided in the `LTRE_vignette_data` folder alongside this document, so that it can be rendered without refitting the IPM or rerunning the tLTREs. To recreate these files, run the script from the repository root. Historical summaries from the diagnostic session are included in the `historical` subfolder. We exported the corresponding posterior-draw data on 24 December 2026, using the completed workflow at [167af43](https://github.com/COATnor/S_arcticfox_IPM/commit/167af433f7f3580d63d8ea0cd75835b1c3e80d94) and, for the intermediate methodological comparisons, the sensitivity and random-design functions at [d07b932](https://github.com/COATnor/S_arcticfox_IPM/commit/d07b932b19cb347091a502572d1b2eb8e313feb6). Each of these random-design runs contains 45,000 posterior draws. We verified that the exported results reproduce the earlier numerical comparisons and that the sum of grouped contributions for each draw agrees with the reported total (maximum absolute discrepancy across the seven runs less than $1.1\times10^{-14}$). The historical reference conditions are not identical to those in the finalized workflow.
+
+```{r}
+#| label: setup
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(knitr)
+
+data.dir <- "LTRE_vignette_data"
+hasData <- function(...) all(file.exists(file.path(data.dir, c(...))))
+readData <- function(name) read.csv(file.path(data.dir, name), check.names = FALSE)
+fmt <- function(x) sprintf("%.4f", x)
+showCI <- function(x, digits = 3){
+  sprintf(paste0("%.", digits, "f [%.", digits, "f, %.", digits, "f]"),
+          x$median, x$lCI, x$uCI)
+}
+theme_set(theme_bw() + theme(panel.grid = element_blank()))
+```
+
+## Population dynamics and the calculation of transient sensitivities
+
+### Population projection and time indexing
+
+Before looking at the changes to the tLTREs, it is helpful to write down the demographic projection underlying the IPM. We use a post-breeding census with five age classes (juveniles, ages 1, 2, 3, and 4+; indexed 1–5 in the code). Let $N_{a,t}$ be the population size in age class $a$ at census $t$, $N_{\mathrm{tot},t}=\sum_a N_{a,t}$, and $n_{a,t}=N_{a,t}/N_{\mathrm{tot},t}$. We define $\lambda_t=N_{\mathrm{tot},t+1}/N_{\mathrm{tot},t}$, i.e. realized population growth between two consecutive censuses.
+
+Survival takes place before reproduction in this census formulation. Thus, individuals in age class $a$ at census $t$ survive with probability $S_{a,t}$ and reproduce as individuals in age class $b=\min(a+1,A_{\max})$ at census $t+1$. With pregnancy rate $\Psi$, expected fetus number $\rho$, denning survival $S_0$, and a 1:1 offspring sex ratio, we define
+
+$$
+ F_{b,t+1}=0.5\,\Psi_{b,t+1}\rho_{b,t+1}S_{0,t+1}.
+$$
+
+For local recruitment, the contribution of each source age class to the first row of the projection matrix is $S_{a,t}F_{b,t+1}$. For survival, the subdiagonal entries are $S_{a,t}$, and the terminal age class receives survivors from both of the last two source age classes. Writing $\mathbf n_t$ as a column vector, the deterministic expectation for population growth, including immigration, is
+
+$$
+ g_t=\underbrace{\sum_a n_{a,t}S_{a,t}}_{\text{survival}}+
+     \underbrace{\sum_a n_{a,t}S_{a,t}F_{b,t+1}}_{\text{local recruitment}}+
+     \underbrace{\frac{I_{t+1}}{N_{\mathrm{tot},t}}}_{\text{immigration}}.
+$$ {#eq-projection}
+
+Here, $I_t$ denotes the number of immigrants entering the population at census $t$ (`Imm[t]` in the IPM). All immigrants enter the juvenile age class. Note that $F$ is indexed by age *at reproduction*, not by source age in the projection. In the final age class, the reproduction of survivors from both source age classes is accounted for.
+
+The structural representation of the projection for five age classes (omitting the time subscripts on matrix entries for readability) is
+
+$$
+ \mathbf N_{t+1}^{\mathrm{proj}} =
+ \begin{pmatrix}
+ S_1 F_2 & S_2 F_3 & S_3 F_4 & S_4 F_5 & S_5 F_5\\
+ S_1 & 0 & 0 & 0 & 0\\
+ 0 & S_2 & 0 & 0 & 0\\
+ 0 & 0 & S_3 & 0 & 0\\
+ 0 & 0 & 0 & S_4 & S_5
+ \end{pmatrix}\mathbf N_t+
+ \begin{pmatrix} I_{t+1}\\0\\0\\0\\0\end{pmatrix}.
+$$
+
+The IPM uses stochastic population transitions (e.g. binomial survival and reproduction processes); the above projection accounts for the expected contributions of vital rates given the sampled population sizes, not the realized demographic outcomes of those transitions. This distinction is important when evaluating the performance of the tLTRE.
+
+For the time indexing, we consistently associate population size/structure and annual survival/mortality with the **starting** census (indices `1:(Tmax-1)`), and reproduction, denning survival/mortality and immigration with the **arrival** census (indices `2:Tmax`). `Tmax` denotes the number of census years, not the number of projection intervals. For the 1997–2024 fit, we thus have 28 censuses, 27 projection intervals, and 26 pairs of adjacent projection intervals.
+
+### Random versus fixed design
+
+Both tLTREs use the derivatives of @eq-projection with respect to the demographic parameters (sensitivities), but address different questions. In the random design tLTRE, we are interested in how much temporal variation in realized population growth is associated with variation in each demographic parameter. We evaluate sensitivities at the mean conditions for each posterior draw and approximate the temporal variance of growth by
+
+$$
+ \operatorname{Var}_t(\lambda)\approx \sum_i\sum_j s_i s_j\operatorname{Cov}_t(x_i,x_j)
+ =\mathbf s^\mathsf{T}\mathbf C\mathbf s.
+$$
+
+We allocate the contribution of parameter $i$ as $c_i=s_i\sum_j C_{ij}s_j$. This consists of the variance contribution $s_i^2C_{ii}$ and covariance contribution $s_i\sum_{j\ne i}C_{ij}s_j$. An off-diagonal covariance pair is represented once in each of the two parameters' contributions; this accounts for the factor of two in the expansion of the variance. A covariance contribution can be negative, and the total contribution of a parameter can be negative as well. The summed contributions are a first-order approximation, not an exact partition of observed variance and not necessarily bounded above by it.
+
+In the fixed design tLTRE, we are interested in which demographic changes contribute to the change in annual population growth between two projection intervals. For intervals $t_1$ and $t_2$ we evaluate sensitivities at the midpoint of the two sets of parameters, then calculate
+
+$$
+ \Delta\lambda=\lambda_{t_2}-\lambda_{t_1}\approx
+ \sum_i s_i(\mathbf x^*)\,(x_{i,t_2}-x_{i,t_1}),
+ \qquad \mathbf x^*=\tfrac12(\mathbf x_{t_1}+\mathbf x_{t_2}).
+$$
+
+Both analyses are run separately for every posterior draw. Temporal variation and covariance are calculated *within* draws, not over pooled posterior samples. We summarize only after having calculated individual or grouped contributions, so as to retain posterior dependence among parameters.
+
+## Changes to the calculation of sensitivities and LTRE contributions
+
+### Confirmed coding errors
+
+The following five corrections were incorporated in the revised workflow and additionally in copies of the original LTRE scripts (see [167af43](https://github.com/COATnor/S_arcticfox_IPM/commit/167af433f7f3580d63d8ea0cd75835b1c3e80d94)). The latter retain the original analysis setup as far as possible, so that coding errors and methodological revisions can be assessed separately.
+
+#### Parental survival in reproductive sensitivities
+
+The original code was missing the survival probabilities of the parents in the sensitivities to pregnancy rate, fetus number and denning survival. As reproduction takes place after survival, the omission led to sensitivities that were too large (except in cases with survival of 1 or zero reproductive contribution).
+
+For reproductive age classes $2\le b<A_{\max}$, the sensitivities using absolute or per-capita immigration are
+
+$$
+\begin{aligned}
+s_{\Psi_b}&=0.5\, n_{b-1} S_{b-1}\rho_b S_0,\\
+s_{\rho_b}&=0.5\, n_{b-1} S_{b-1}\Psi_b S_0.
+\end{aligned}
+$$
+
+For the final reproductive age class, $n_{b-1}S_{b-1}$ is replaced by $n_{A_{\max}-1}S_{A_{\max}-1}+n_{A_{\max}}S_{A_{\max}}$. There is no reproductive contribution at the juvenile age at the arrival census. The sensitivity to denning survival is the sum across the corresponding surviving parents:
+
+$$
+s_{S_0}=\tfrac12\sum_a n_a S_a\Psi_b\rho_b.
+$$
+
+The time subscripts are omitted here because the expressions apply both at single interval conditions and at the reference conditions used for a given tLTRE. An example of the correction for the pregnancy rate in age class 2 (foxes aged 1 at reproduction) is:
+
+```{r}
+#| eval: false
+# Original random design
+sens_Psi2[i] <- 0.5*S0_mean[i]*rho2_mean[i]*n_1_mean[i]
+
+# Corrected
+sens_Psi2[i] <- 0.5*S0_mean[i]*rho2_mean[i]*Sj_mean[i]*n_1_mean[i]
+```
+
+In the function-based implementation, the reproductive parameters are indexed by the age of the animals at reproduction. This means that the survival term used for a reproductive parameter at $b,t+1$ corresponds to age $b-1$ in the previous census (or two source ages for the plus group). It does **not** mean that we have moved reproduction to an earlier projection interval. The formula retains $S_{a,t} F_{b,t+1}$ throughout. There is a difference between the convention used for indexing a sensitivity and the biological time interval for which it is calculated.
+
+#### Adult mortality sensitivity
+
+Annual survival is derived from harvest mortality hazard $m_H$ and natural mortality hazard $m_O$ as $S_a=\exp[-(mH_a+mO_a)]$. 
+In the original hazard-based tLTRE, the adult harvest mortality sensitivity was calculated using the sensitivity to juvenile survival instead of adult survival. The adult natural mortality sensitivity was then set equal to this value, propagating the mistake to both hazards. The correction is straightforward:
+
+```{r}
+#| eval: false
+# Original
+sens_mHa[i] <- -exp(-(mHa_mean[i] + mOa_mean[i]))*sens_Sj[i]
+
+# Corrected
+sens_mHa[i] <- -exp(-(mHa_mean[i] + mOa_mean[i]))*sens_Sa[i]
+```
+
+When hazards are shared among adult age classes, the adult sensitivity is the sum of the corresponding age-specific derivatives. In comparing scripts, we must also remember that the legacy hazard arrays used adult = 1 and juvenile = 2, whereas the revised age-based arrays use juvenile = 1, and adults = 2 to `Amax`. This is a change in conventions, not a reason to reverse the indexing in the corrected legacy scripts.
+
+#### Wrong parameter in the covariance matrix
+
+In setting up the temporal covariance matrix in the legacy random design tLTRE, the column that should contain the time series of fetus number for the oldest age class (`rho5`) instead contained a second copy of the pregnancy rate for that class (`Psi5`). As a consequence, the covariance-based contributions of the involved parameters were not calculated from the intended time series. This was a transcription error in the construction of the matrix.
+
+#### Immigration time indexing in the fixed design
+
+In the legacy fixed design tLTRE, we extracted immigration at time indices `t1` and `t2` instead of the arrival census indices `t1+1` and `t2+1` for the two projection intervals. The revised workflow uses arrival years, as in @eq-projection. This is a correction to the analysis, distinct from the changed year labels in the plots.
+
+#### Averaging window for population structure
+
+The population proportions used in some of the original mean-condition calculations included the last census, although there is no projection interval commencing at this census. In the corrected legacy random design scripts, we retain the original ratio-of-means definition but restrict the calculation to the starting censuses, as is done for survival and population size. The revised functions use the same starting-census window consistently for all population quantities.
+
+### Reference-condition refinements
+
+There are two further changes that can be considered refinements rather than necessary corrections to the legacy scripts. These are implemented in the revised functions, but not in the corrected copies of the original scripts (see [9438636](https://github.com/COATnor/S_arcticfox_IPM/commit/9438636968301af22318043362ddf6678b136de3)).
+
+1. **Mean age proportions.** In the original analysis, reference proportions were derived as the ratio of the temporal means of age-specific and total population sizes. This gives more weight to years with larger population size. In the revised proportions-based formulation we calculate the proportion in each year first and then average across years. This is the appropriate unweighted mean of the coordinates that are varied in the tLTRE. Both options sum to 1; they need not give the same distribution of ages.
+2. **Consistent reference for hazards or survival probabilities.** We have retained the possibility to run tLTREs based on survival probabilities, or on mortality hazard rates (the latter is our default). In the hazard formulation we need to evaluate all derivatives at a common set of mean hazards. Because of the nonlinear transformation between hazards and survival, $\overline{\exp(-m)}$ and $\exp(-\bar m)$ are not generally equal. In particular, it would be inconsistent to evaluate reproductive sensitivities using the average survival probabilities but evaluate mortality sensitivities using the survival probability corresponding to the average hazards.
+
+The revised `calculateSensitivities()` therefore calculates the survival probabilities implied by the mean hazards for the hazard-based analysis, and uses mean survival probabilities for the survival-based analysis. This applies to both annual survival and denning survival. Midpoint references in the fixed design are handled using the same convention.
+
+```{r}
+#| eval: false
+S_haz <- exp(-(mH + mO))
+S0_haz <- exp(-m0)
+
+S_ref <- if(HazardRates){S_haz}else{S}
+S0_ref <- if(HazardRates){S0_haz}else{S0}
+```
+
+These changes make the derivatives a more coherent first-order approximation. They do not change the IPM, its posterior samples, or the use of realized population growth as the target of the analysis.
+
+One convention we have retained from the original analysis is the use of realized rather than projected population growth in calculating sensitivities to age-specific population sizes. For absolute immigration, let $g_a=S_a(1+F_{a^+})$ denote the expected demographic contribution per individual in age class $a$. The exact derivative of expected population growth $\widehat{\lambda}=(\sum_a N_ag_a+I)/N_{\mathrm{tot}}$ with respect to $N_a$ is $(g_a-\widehat{\lambda})/N_{\mathrm{tot}}$, whereas we currently use $(g_a-\lambda)/N_{\mathrm{tot}}$, with realized growth $\lambda$ evaluated at the reference condition. The two are not necessarily equal, even in the absence of demographic stochasticity, because growth evaluated at mean demographic conditions need not equal mean growth. This convention is distinct from our choice of realized growth as the target of the LTRE, and does not enter the sensitivities used in our preferred proportions-based, per-capita analysis.
+
+
+### Safeguards and code structure
+
+The revised workflow separates the processing of the posterior samples from the calculation of the sensitivities, and the contribution analyses from visualization. `post.data$sampleMat` (returned by `processPosteriorSamples()`) is the starting point for both tLTREs. We extract the time-specific and time-average samples using `extractParamSamples()`; this avoids calculating the same quantities in different ways in multiple scripts.
+
+In addition to the above changes, we have introduced checks for non-finite values, matching of parameters to sensitivities by name (as opposed to relying on the order of elements in lists), valid dimensions and time indices, and agreement between the sum of contributions and the reported total. We retain legitimate zero values in the posterior (e.g. periods without immigration). An undefined rate due to a zero denominator is a different issue and should not be silently recoded to zero or replaced by a small positive value. The diagnostic functions introduced below provide checks of the numerical performance of the tLTREs that we can use with future model fits.
+
+There are two relevant adjustments to plotting. Firstly, we label fixed-design results by the year at the **junction of two adjacent projection intervals** rather than the starting census of the first interval. E.g. a bar labelled 1998 represents the change from growth rate for 1997–1998 to growth rate for 1998–1999. This is one year later than the equivalent label in the original figure; this shift does not resolve or replace the immigration indexing correction. Secondly, the random-design violin plot now uses the full range of the data unless a `y.lim` argument is provided. We use `coord_cartesian()` to restrict the displayed range rather than discarding draws before calculating the violin densities. This is particularly relevant for the long-tailed distributions we encountered during the immigration comparisons. Any restriction of the y-axis should be disclosed.
+
+### How much did the errors matter?
+
+To isolate the impact of the corrections, we ran a sequence of diagnostic analyses (D1–D5) using the revised IPM fit for 1997–2019, absolute immigration, the age-specific population sizes and mortality hazards. We changed one component of the calculation at a time while using identical posterior samples. D1 reproduces the old formulas with the appropriate age indices for the *revised* fit; it does not reproduce the old fitted IPM.
+
+```{r}
+#| label: tbl-diagnostic-sequence
+#| tbl-cap: "Posterior medians of selected contributions and of the sum of contributions in the stepwise comparison (1997–2019)."
+if(hasData("historical/cont.summary.csv", "historical/var.summary.csv",
+           "historical/run.options.csv", "historical/ratio.summary.csv")){
+  c <- readData("historical/cont.summary.csv") %>%
+    filter(Quantity == "TotalContribution",
+           Variable %in% c("Annual mortality", "Denning mortality", "Pregnancy rate", "Immigration")) %>%
+    select(Run, Variable, median) %>% pivot_wider(names_from = Variable, values_from = median)
+  v <- readData("historical/var.summary.csv")
+  r <- readData("historical/ratio.summary.csv")
+  c$Total <- v[["50%"]][match(c$Run, v[[1]])]
+  c[["Total / realized variance"]] <- r[["50%"]][match(c$Run, r[[1]])]
+  c$Change <- readData("historical/run.options.csv")$Description[match(c$Run, paste0("D", 1:5))]
+  kable(c %>% select(Run, Change, everything()), digits = 3)
+}
+```
+
+```{r}
+#| label: fig-diagnostic-sequence
+#| fig-cap: "Changes in the posterior median demographic contributions across the five intermediate diagnostic runs on the same revised IPM fit (1997–2019). D1 uses the legacy formula; D2 corrects reproduction, D3 adult mortality, D4 the covariance matrix, and D5 the temporal reference conditions. Lines connect successive implementations (not years); credible intervals are omitted here to make the changes between steps easier to see."
+#| fig-width: 9
+#| fig-height: 4.8
+if(hasData("historical/cont.summary.csv")){
+  d <- readData("historical/cont.summary.csv") %>%
+    filter(Quantity == "TotalContribution") %>%
+    mutate(Run = factor(Run, levels = paste0("D", 1:5)),
+           Variable = factor(Variable, levels = c("Annual mortality",
+             "Denning mortality", "Pregnancy rate", "Fetus number",
+             "Population sizes", "Immigration")))
+  ggplot(d, aes(Run, median, colour = Variable, group = Variable)) +
+    geom_hline(yintercept = 0, colour = "grey50", linetype = "dashed") +
+    geom_line(linewidth = 0.8) + geom_point(size = 2.3) +
+    scale_colour_viridis_d(end = 0.85) +
+    labs(x = "Diagnostic run", y = "Contribution", colour = NULL) +
+    theme(legend.position = "right")
+}
+```
+
+The largest change was associated with including parental survival in reproductive sensitivities (D1 to D2). The median pregnancy contribution declined from 0.0279 to 0.0067, and that of denning mortality from 0.0064 to 0.0016. This was partly offset by correcting the age index of survival for the harvest mortality sensitivity (D2 to D3), which increased the annual mortality contribution from 0.0253 to 0.0341. The consequences of the corrections to the covariance matrix and temporal reference conditions (D3–D5) were comparatively small in this fit. Under the old formulas, errors can cancel each other at the level of the total contributions; good agreement of the total alone is therefore not sufficient evidence that the individual derivatives are correct.
+
+D5 changes both the time window and the definition of mean proportions to the revised reference (see above); the narrower window alone is the correction applied to the legacy script. D5 was cross-checked against the function-based absolute immigration implementation at that stage of the revision (age-specific population sizes); the maximum absolute difference for the sum of contributions across posterior draws was $2.22\times10^{-16}$. This numerical equivalence was useful for establishing that the different implementations were performing the same computations. We later refined the reference conditions as described above; the earlier diagnostic numbers are retained here as a record of the steps by which we established the source of the discrepancies.
+
+## Incorporating immigration in the tLTREs
+
+### Why revisit the immigration parameterization?
+
+In the original arctic fox tLTRE we used absolute immigrant numbers. In porting the red fox workflow we initially retained the rate parameterization used there (immigrants per locally recruited juvenile). The first results from the revised arctic fox workflow (1997–2024) looked markedly different from those of the original analysis: immigration dominated the contributions in the random design tLTRE by an order of magnitude, and its contribution had a long right tail. This prompted us to examine whether the differences were due to the LTRE implementation or to changes in the IPM fit.
+
+We first compared the temporal variance in realized population growth to the sum of contributions. With per-recruit immigration, the median temporal variance was 0.153, whereas the median sum of contributions was 0.350. Across posterior draws, the median ratio of summed contributions to realized variance was 2.23 (95% CrI: 0.97–8.70). The close agreement expected for a good first-order approximation was clearly absent.
+
+```{r}
+#| label: fig-perrecruit-violins
+#| fig-cap: "Intermediate 1997–2024 random-design per-recruit results with all draws and a restricted view. The restriction is only a visual zoom; the densities and medians use all draws."
+#| fig-width: 10
+#| fig-height: 4
+groups <- c("Harvest", "Natural", "Pregnancy", "Fetus", "Denning", "Immigration", "Structure")
+labels.group <- c(Harvest = "Harvest mortality", Natural = "Natural mortality",
+                  Annual_mortality = "Annual mortality", Pregnancy = "Pregnancy rate",
+                  Fetus = "Fetus number", Denning = "Denning mortality",
+                  Immigration = "Immigration", Structure = "Age structure",
+                  Population_size = "Population size")
+violinPlot <- function(x, vars, display.labels = labels.group){
+  x <- x %>% select(all_of(vars)) %>% pivot_longer(everything(), names_to = "Variable", values_to = "Contribution")
+  x$Variable <- factor(x$Variable, levels = vars)
+  ggplot(x, aes(Variable, Contribution, fill = Variable, colour = Variable)) +
+    geom_violin(scale = "width", alpha = 0.45, draw_quantiles = 0.5) +
+    geom_hline(yintercept = 0, linetype = "dashed", colour = "grey40") +
+    scale_fill_viridis_d() + scale_colour_viridis_d() +
+    scale_x_discrete(labels = function(x) gsub(" ", "\n", display.labels[x])) +
+    labs(x = NULL) + theme(legend.position = "none", axis.text.x = element_text(size = 8))
+}
+if(hasData("historical_2024_perRecruit_contributions.csv")){
+  p <- violinPlot(readData("historical_2024_perRecruit_contributions.csv"), groups)
+  print(p + labs(title = "Full range"))
+  print(p + coord_cartesian(ylim = c(-0.5, 1.1)) + labs(title = "Zoom"))
+}else{cat("Figure pending export of historical random-design contribution draws.")}
+```
+
+```{r}
+#| label: fig-perrecruit-mismatch
+#| fig-cap: "Intermediate per-recruit tLTRE: temporal variance in realized population growth versus the sum of contributions. Each point is a posterior draw; the red line denotes equality."
+#| fig-width: 6
+#| fig-height: 4
+if(hasData("historical_2024_perRecruit_diagnostics.csv")){
+  x <- readData("historical_2024_perRecruit_diagnostics.csv")
+  ggplot(x, aes(Realized, Explained)) +
+    geom_point(alpha = .15, size = .4) +
+    geom_abline(slope = 1, intercept = 0, colour = "red") +
+    labs(x = "Temporal variance in realized growth", y = "Sum of LTRE contributions")
+}else{cat("Figure pending export of historical random-design diagnostics.")}
+```
+
+### Three different formulations
+
+Consider the following expressions, where $u_t=\sum_a n_{a,t}S_{a,t}$ is projected survival per initial population member, and $q_t=\sum_a n_{a,t}S_{a,t}F_{b,t+1}$ is projected local recruitment per initial population member.
+
+**Absolute immigration** (`Imm`):
+
+$$g_t^{I}=u_t+q_t+I_{t+1}/N_{\mathrm{tot},t}.$$
+
+This is the formulation used in the original arctic fox tLTRE. It retains the number of immigrants as the demographic quantity of interest. When we use population proportions, however, we also need the population size at the start of the interval as a separate variable (with its own variance and covariance contributions). The sensitivities with respect to the two quantities are
+
+$$
+\frac{\partial g_t}{\partial I_{t+1}}=\frac{1}{N_{\mathrm{tot},t}},
+\qquad
+\frac{\partial g_t}{\partial N_{\mathrm{tot},t}}=-\frac{I_{t+1}}{N_{\mathrm{tot},t}^2}
+$$
+
+holding structure and other rates fixed. A given number of immigrants has a higher impact on growth when the initial population is small. This relationship is nonlinear, and a first-order approximation of the ratio around mean conditions may not perform particularly well if either quantity varies substantially.
+
+**Immigration per local recruit** (`immPR`, previously `immR`):
+
+$$
+r_{t+1}=\frac{I_{t+1}}{R_{\mathrm{tot},t+1}},
+\qquad
+g_t^{PR}=u_t+q_t(1+r_{t+1}).
+$$
+
+The denominator here is the realized number of local recruits (`R.tot` in the IPM), not the projected number of local recruits. The rate specifies the number of immigrants per locally recruited juvenile. Holding this rate constant while changing survival or reproduction also changes the expected number of immigrants, so the tLTRE sensitivity to a reproductive parameter contains the multiplier $(1+r_{t+1})$. Immigration itself has sensitivity $q_t$. Even though the ratio is derived from the posterior immigration and recruitment counts, the projected growth under this formulation is not necessarily equal to the projection using absolute immigration. Specifically, with $Q_{t+1}=N_{\mathrm{tot},t}q_t$,
+
+$$
+g_t^{PR}-g_t^I=\frac{I_{t+1}}{N_{\mathrm{tot},t}}
+          \left(\frac{Q_{t+1}}{R_{\mathrm{tot},t+1}}-1\right).
+$$
+
+The discrepancy arises because the two local recruitment quantities are different in a stochastic IPM. When realized recruitment is small, both the ratio and the difference between the projections can be large. This is *in addition* to the error associated with approximating a product ($q_t r_{t+1}$) using a first-order expansion.
+
+**Immigration per capita** (`immPC`):
+
+$$
+i_{t+1}=\frac{I_{t+1}}{N_{\mathrm{tot},t}},
+\qquad
+g_t^{PC}=u_t+q_t+i_{t+1}.
+$$
+
+By defining the quantity with respect to the population at the **start** of the projection interval, we obtain the same deterministic projection as with absolute immigration. We can calculate the immigration component directly from the IPM posterior samples, and the sensitivity to per-capita immigration is exactly 1. There is no product with the local recruitment term, and no separately varied denominator in the immigration component. Thus the first-order approximation is exact for the immigration term itself. It is still an approximation for the rest of the demographic projection.
+
+```{r}
+#| eval: false
+## Derive annual rates (here t denotes the arrival census)
+for(t in 2:Tmax){
+  immPR <- out.mat[, paste0("Imm[", t, "]")]/out.mat[, paste0("R.tot[", t, "]")]
+  immPC <- out.mat[, paste0("Imm[", t, "]")]/out.mat[, paste0("N.tot[", t-1, "]")]
+}
+```
+
+Both types of immigration rates are now calculated within `processPosteriorSamples()` for every sample and census. 
+
+### Comparing the projections and the random design tLTREs
+
+To understand the discrepancy with per-recruit immigration, we first reconstructed the deterministic growth projections under all three definitions, using a common set of posterior draws. The survival probabilities and local recruitment are calculated for each draw and interval directly from the IPM's estimated parameters; we then add immigration according to the respective formulation.
+
+```{r}
+#| eval: false
+## Illustrate for one projection interval t (all posterior draws)
+p <- paramSamples$t
+a.next <- pmin(2:(Amax+1), Amax)
+nosamples <- nrow(p$lambda)
+
+S <- matrix(p$S[, , t], nrow = nosamples, ncol = Amax)
+n <- matrix(p$n[, , t], nrow = nosamples, ncol = Amax)
+F <- 0.5*matrix(p$Psi[, a.next, t+1], nrow = nosamples, ncol = Amax)*
+  matrix(p$rho[, a.next, t+1], nrow = nosamples, ncol = Amax)*p$S0[, t+1]
+surv <- rowSums(S*n)
+recr <- rowSums(S*n*F)
+
+lambda_Imm <- surv + recr + p$Imm[, t+1]/p$N_tot[, t]
+lambda_immPC <- surv + recr + p$immPC[, t+1]
+lambda_immPR <- surv + recr*(1 + p$immPR[, t+1])
+
+stopifnot(isTRUE(all.equal(lambda_Imm, lambda_immPC, check.attributes = FALSE)))
+```
+
+For all draws, the comparison confirmed the equivalence of the absolute and per-capita projections. The per-recruit projection did not agree particularly well with either of them. In some years (e.g. 2003 and 2007) the median number of local recruits was only 13 and 11, respectively, and reached values as low as 2 across posterior samples. The median per-recruit immigration rate exceeded 5 in each of those years. The rates were finite, but the small denominators resulted in substantial variation and occasional very large values.
+
+The following results are from the same-draw comparison using the 1997–2024 fit, with mortality hazards, population age proportions and the reference conditions at the time of the comparison (i.e. *before* the final reference-condition refinements).
+
+```{r}
+#| label: tbl-immigration-comparison
+#| tbl-cap: "Comparison of temporal variances for the three immigration parameterizations, from the intermediate revision. Median [2.5%, 97.5%], calculated across posterior draws."
+modes <- c("absolute", "perCapita", "perRecruit")
+comparison <- bind_rows(lapply(modes, function(mode){
+  v <- readData(paste0("historical_2024_", mode, "_variance_summary.csv"))
+  r <- readData(paste0("historical_2024_", mode, "_ratio_summary.csv"))
+  proj <- if(mode == "perRecruit") "Projected_LTRE" else "Projected"
+  data.frame(Immigration = mode,
+             Projected = showCI(filter(v, Quantity == proj)),
+             LTRE = showCI(filter(v, Quantity == "Explained")),
+             Ratio = showCI(filter(r, Quantity == "Explained_vs_Realized")))
+}))
+kable(comparison, col.names = c("Immigration", "Variance in projected growth",
+                                "Sum of contributions", "Sum / realized variance"))
+```
+
+For reference, the posterior median variance in realized growth was 0.153 [0.063, 0.389]. Comparing the ratios for each draw (rather than ratios of posterior medians) shows that, in the absolute formulation, the variance was underestimated on average, while in the per-recruit formulation the variance was greatly overestimated. For the per-recruit formulation, the median sample-wise ratio of projected variance to that of the absolute projection was 1.55 [0.93, 4.36], and that of LTRE sum to its own projected variance was 1.44 [0.81, 3.14]. We therefore had both a projection discrepancy and a substantial first-order approximation error. In contrast, the per-capita formulation performed well.
+
+```{r}
+#| label: fig-immigration-comparison
+#| fig-cap: "Historical same-draw comparison of temporal variance in projected growth and sum of LTRE contributions. The red line is the 1:1 line. Per-recruit immigration uses its own projection on the x-axis. Axes differ between panels."
+#| fig-width: 11
+#| fig-height: 4
+files <- paste0("historical_2024_", modes, "_diagnostics.csv")
+if(hasData(files)){
+  plot.data <- bind_rows(lapply(seq_along(modes), function(i){
+    x <- readData(files[i])
+    data.frame(Immigration = modes[i],
+               Projected = if(modes[i] == "perRecruit") x$Projected_LTRE else x$Projected,
+               Explained = x$Explained)
+  }))
+  plot.data$Immigration <- factor(plot.data$Immigration, levels = modes)
+  ggplot(plot.data, aes(Projected, Explained)) +
+    geom_point(alpha = 0.15, size = 0.4) +
+    geom_abline(slope = 1, intercept = 0, colour = "red") +
+    facet_wrap(~Immigration, scales = "free") +
+    labs(x = "Projected temporal variance", y = "Sum of LTRE contributions")
+}else{cat("Figure pending export of historical same-draw diagnostic data.")}
+```
+
+As another way of comparing the projections, we calculated the temporal correlation between projected and realized growth within each posterior draw. For absolute (and thus per-capita) immigration, this correlation was 0.962 [0.886, 0.990]; for per-recruit immigration it was only 0.796 [0.515, 0.929]. This further supports the interpretation that part of the problem with per-recruit immigration comes from the projection rather than the Taylor approximation alone.
+
+```{r}
+#| label: fig-parameter-contributions
+#| fig-cap: "Grouped random-design contributions for all three formulations, evaluated on the same fit and using historical reference conditions. Intervals are 95% credible intervals; values are grouped within each draw before summarizing."
+#| fig-width: 10
+#| fig-height: 5
+files <- paste0("historical_2024_", modes, "_contributions.csv")
+if(hasData(files)){
+  x <- bind_rows(lapply(seq_along(modes), function(i){
+    z <- readData(files[i])
+    vars <- intersect(c(groups, "Population_size"), names(z))
+    z %>% select(all_of(vars)) %>% pivot_longer(everything(), names_to = "Variable", values_to = "Contribution") %>%
+      mutate(Immigration_option = modes[i])
+  }))
+  summ <- x %>% group_by(Immigration_option, Variable) %>%
+    summarise(lCI = quantile(Contribution, .025), median = median(Contribution),
+              uCI = quantile(Contribution, .975), .groups = "drop") %>%
+    mutate(Variable = factor(Variable, levels = c(groups, "Population_size")))
+  ggplot(summ, aes(Variable, median, ymin = lCI, ymax = uCI, colour = Immigration_option)) +
+    geom_hline(yintercept = 0, linetype = "dashed", colour = "grey40") +
+    geom_pointrange(position = position_dodge(width = .6)) +
+    scale_x_discrete(labels = function(x) unname(labels.group[x])) + coord_flip() +
+    labs(x = NULL, y = "Contribution", colour = "Immigration option")
+}else{cat("Figure pending export of historical grouped contributions.")}
+```
+
+### Choice of immigration parameterization and biological interpretation
+
+Based on these comparisons, we decided to use per-capita immigration as the default (see [d07b932](https://github.com/COATnor/S_arcticfox_IPM/commit/d07b932b19cb347091a502572d1b2eb8e313feb6) and [4e93216](https://github.com/COATnor/S_arcticfox_IPM/commit/4e93216e1d7f3a55f8eb4f4dfef916da82e821bb)). We have retained all three formulations as options for both types of tLTRE, so that we can use alternative formulations for comparison or if they become more suitable in future applications.
+
+The per-capita formulation may appear somewhat less intuitive biologically than a ratio calculated with respect to the population of locals at the time of immigration. Nevertheless, its mathematical properties are just what we need for a tLTRE: it is the **additive contribution of immigrants to the annual population growth rate**. It is not necessary to interpret it as an immigration rate mechanistically determined by population size in the IPM. In the tLTRE, this is a demographic coordinate derived from the posterior draws, which we use to describe the variation and covariation of the different demographic contributions to growth.
+
+The distinction is important for interpretation. In the absolute formulation, the effect of variation in the denominator is explicitly associated with population size (or with age-specific counts); in the per-capita formulation, it is contained in the ratio we call immigration per capita. Thus, changing the parameterization changes what is attributed to immigration and to population size, even when the demographic projection is identical. The contribution to temporal variance includes covariances with the other demographic coordinates and cannot be interpreted as an independent, causal effect of immigration, nor as evidence for or against density dependence. In a proportions-based tLTRE, age proportions also necessarily sum to 1: their joint temporal changes and covariances are what give their combined contribution meaning.
+
+For descriptive purposes, we have also derived a biologically more meaningful immigration rate: immigration per local population member (`immPL`) as
+
+$$
+\mathrm{immPL}_{t+1}=\frac{I_{t+1}}{N_{\mathrm{tot},t+1}-I_{t+1}}.
+$$
+
+This uses the population of survivors and locally recruited juveniles at the time of arrival, excluding the immigrants. It avoids using the immigrant count in both numerator and denominator. It is used in `plotIPM_basicOutputs()` alongside `immPC`, but not for the tLTREs. If one were to base the projection on this rate, immigration would enter as a multiplier of local population growth, and analogous nonlinear approximation and stochastic-denominator issues would reappear. We opted not to introduce another tLTRE parameterization for this reason.
+
+## Comparison with the original time period and IPM
+
+### Separating the effect of methodological changes from changes in the fit
+
+For the 1997–2019 fit of the revised IPM, we ran the random design tLTRE in three ways: (A) using absolute immigration and the age-specific population sizes; (B) using absolute immigration, age proportions and total population size; and (C) using per-capita immigration and age proportions. In all three runs we used the mortality hazards. Run A matches the parameterization of the original analysis most closely; this is the setting to use when comparing to the old LTRE calculations. Run B allows us to assess the effect of accounting for age structure and total size separately while retaining absolute immigration; run C corresponds to our preferred parameterization.
+
+```{r}
+#| label: tbl-abc
+#| tbl-cap: "Comparison of random design approximations for the 1997–2019 fit at the intermediate stage of the revision. Ratios are sample-wise medians [95% CrI]."
+abc <- bind_rows(lapply(c("A", "B", "C"), function(run){
+  r <- readData(paste0("historical_2019_", run, "_ratio_summary.csv"))
+  data.frame(Run = run,
+             Immigration = if(run == "C") "perCapita" else "absolute",
+             PopStructure = run != "A",
+             LTRE_over_realized = showCI(filter(r, Quantity == "Explained_vs_Realized")),
+             LTRE_over_projected = showCI(filter(r, Quantity == "Explained_vs_Projected")))
+}))
+kable(abc, col.names = c("Run", "Immigration", "PopStructure",
+                        "Sum / realized variance", "Sum / projected variance"))
+```
+
+The equivalence of projected growth across these runs was confirmed. Similarly to our comparison for 1997–2024, the per-capita parameterization had the best approximation performance. We also compared the separate demographic contributions to the temporal variance in growth. To make the comparison with the original analysis straightforward, we summed the harvest and natural mortality contributions within each posterior draw to obtain the contribution of annual mortality, as presented in the original paper.
+
+```{r}
+#| label: fig-2019-compare
+#| fig-cap: "Original archived random-design contributions and the three intermediate runs on the revised 1997–2019 IPM fit. The annual mortality contribution sums harvest and natural mortality contributions within each draw. The original plot referred to the count-based term as population structure; here it is labelled population size."
+#| fig-width: 10
+#| fig-height: 6
+files <- c("legacy_random_contributions.csv", paste0("historical_2019_", c("A","B","C"), "_contributions.csv"))
+if(hasData(files)){
+  x <- bind_rows(lapply(seq_along(files), function(i){
+    z <- readData(files[i])
+    vars <- intersect(c("Annual_mortality", "Denning", "Pregnancy", "Fetus",
+                         "Population_size", "Structure", "Immigration"), names(z))
+    z %>% select(all_of(vars)) %>% pivot_longer(everything(), names_to = "Variable", values_to = "Contribution") %>%
+      mutate(Run = c("Original analysis", "A: absolute, counts", "B: absolute, proportions", "C: per capita")[i])
+  }))
+  x$Run <- factor(x$Run, levels = unique(x$Run))
+  x$Variable <- factor(x$Variable, levels = c("Annual_mortality", "Denning", "Pregnancy", "Fetus", "Structure", "Population_size", "Immigration"))
+  ggplot(x, aes(Variable, Contribution, fill = Variable, colour = Variable)) +
+    geom_violin(alpha = .45, scale = "width", draw_quantiles = .5) +
+    geom_hline(yintercept = 0, linetype = "dashed") +
+    facet_wrap(~Run, ncol = 2) +
+    scale_fill_viridis_d() + scale_colour_viridis_d() +
+    scale_x_discrete(labels = function(x) gsub(" ", "\n", labels.group[x])) +
+    labs(x = NULL) + theme(legend.position = "none", axis.text.x = element_text(size = 8))
+}else{cat("Figure pending export of archived and 2019 comparison contributions.")}
+```
+
+In run B (absolute immigration, age proportions and total population size), we can additionally compare the population-related contribution to that from the original count-based analysis by summing the separate age-structure and population-size contributions within draws. The following comparison retains both the separate terms and their sum for run B, so that we can distinguish the effect of separating the demographic quantities from the effect of changing the fitted IPM.
+
+```{r}
+#| label: tbl-population-size-structure
+#| tbl-cap: "Posterior summaries of the population-related contributions (1997–2019). The combined contribution is calculated by adding contributions within draws, not by adding their posterior medians."
+files.pop <- c("legacy_random_contributions.csv",
+               "historical_2019_A_contributions.csv",
+               "historical_2019_B_contributions.csv",
+               "historical_2019_C_contributions.csv")
+if(hasData(files.pop)){
+  orig <- readData(files.pop[1])
+  A <- readData(files.pop[2])
+  B <- readData(files.pop[3])
+  C <- readData(files.pop[4])
+  pp <- list("Original: age-specific counts" = orig$Population_size,
+             "A: age-specific counts" = A$Population_size,
+             "B: age structure" = B$Structure,
+             "B: total population size" = B$Population_size,
+             "B: combined" = B$Structure + B$Population_size,
+             "C: age structure only" = C$Structure)
+  q <- t(vapply(pp, quantile, numeric(3), probs = c(0.025, 0.5, 0.975)))
+  kable(data.frame(Contribution = rownames(q), lCI = q[, 1],
+                   median = q[, 2], uCI = q[, 3], row.names = NULL),
+        digits = 3)
+}else{cat("Table pending export of posterior contribution draws.")}
+```
+
+The posterior median of the combined size and structure contribution in run B was 0.0231 (95% CrI: 0.0045–0.0722), as compared to 0.0253 (0.0047–0.0885) in run A and 0.0193 (0.0041–0.0582) in the original archived analysis. Within the revised fit, separating size and structure thus gave broadly similar combined contributions to those obtained by using the age-specific counts directly, although they need not be exactly the same. In run B, total size had a larger median contribution (0.0166) than age structure (0.0065); there was no separate total size contribution in run C, because variation in the denominator of immigration per capita is incorporated into that rate.
+
+The original plotting code imposed y-axis limits of -0.025 to 0.125, which removed samples outside the plotting range before density estimation. Here we retain the full distributions. For the original archived immigration contribution, the excluded fraction was 0.04%; under the corrected formulation on the revised fit, the same limits would exclude about 1.85% of draws. This small difference cannot explain the near doubling in the median immigration contribution.
+
+The correction to the reproductive sensitivity explains a substantial part of the reduced reproductive contribution in the revised analysis. However, even when comparing the same absolute-immigration formulation and restricting the fits to the same period, there was a pronounced difference in the contribution of immigration. The latter could not be explained by the corrections alone.
+
+### Immigration contributions differ between IPM fits
+
+We compared the original archived analysis and the revised 1997–2019 fit using the same corrected absolute-immigration LTRE formulation as in D5. The separately saved original IPM fit contained non-finite immigration samples in the final year, arising from negative immigration intensities under the Normal distribution used for the Poisson layer; the saved LTRE workspace contained finite samples that did not match those in the RDS, so we used the archived LTRE samples for the comparisons. The revised IPM avoids negative intensities by using a zero-truncated Normal distribution or, alternatively, a lognormal distribution. The median temporal variance in immigration was approximately twice as high in the revised IPM. Average immigration and sensitivity to absolute immigration, on the other hand, were almost unchanged.
+
+```{r}
+#| label: tbl-immigration-fit
+#| tbl-cap: "Comparison of immigration quantities between the archived original IPM/LTRE samples and revised IPM fitted to the same period, using the same corrected absolute-immigration formulation. Medians [95% CrI]."
+if(hasData("historical/imm.summary.csv")){
+  x <- readData("historical/imm.summary.csv") %>%
+    filter(Source %in% c("Archive_corrected", "Revised_corrected"),
+           Quantity %in% c("MeanImm", "TemporalVariance", "Sensitivity", "VarianceContribution", "CovarianceContribution", "TotalContribution"))
+  x$Summary <- showCI(x, 5)
+  kable(x %>% select(Source, Quantity, Summary) %>% pivot_wider(names_from = Source, values_from = Summary),
+        col.names = c("Quantity", "Original (archive)", "Revised fit"))
+}
+```
+
+In the original and revised fits, median annual immigration was 32.95 and 33.50, median temporal variance in immigration was 227.37 and 477.58, and median sensitivity was 0.01015 and 0.01024, respectively. The variance contribution of immigration increased from 0.0239 to 0.0502; its total contribution (including covariance contributions) increased from 0.0201 to 0.0419. In other words, this difference is driven primarily by the estimated temporal variation in immigrant numbers, and not by a change in the sensitivity or the LTRE calculation.
+
+```{r}
+#| label: fig-annual-immigration
+#| fig-cap: "Annual immigration estimated for the 1997–2019 period. Original samples are those saved in the original LTRE workspace; revised samples are those from the revised IPM. Medians and 95% credible intervals."
+#| fig-width: 9
+#| fig-height: 4
+if(hasData("historical/annual.summary.csv")){
+  x <- readData("historical/annual.summary.csv") %>%
+    filter(Parameter == "Imm", Source %in% c("Archive", "Revised_fit"), Year > 1997) %>%
+    mutate(Source = recode(Source, Archive = "Original LTRE archive", Revised_fit = "Revised IPM"))
+  ggplot(x, aes(Year, median, colour = Source, fill = Source)) +
+    geom_ribbon(aes(ymin = lCI, ymax = uCI), alpha = .15, colour = NA) +
+    geom_line() + geom_point(size = 1.3) +
+    labs(x = NULL, y = "Number of immigrants", colour = NULL, fill = NULL)
+}
+```
+
+As a result, although the per-capita parameterization gave the most accurate first-order approximation, the comparatively high contribution of immigration in the revised analysis remains a concern. Improving the tLTRE does not resolve potential problems with the demographic parameter estimates provided as input to it. We return to this issue below.
+
+## Running and checking the revised tLTREs
+
+### Setup
+
+We can now run the full analysis with the revised functions. The setup is the same for the random and fixed design. In our main analysis we use mortality hazards rather than survival probabilities, and age proportions rather than age-specific population sizes. We explicitly set the options here, though these correspond to the current defaults.
+
+```{r}
+#| eval: false
+Amax <- 5
+minYear <- 1997
+maxYear <- 2024
+Tmax <- maxYear - minYear + 1
+CI <- 0.95
+
+HazardRates <- TRUE
+PopStructure <- TRUE
+Immigration <- "perCapita" # alternatively "absolute" or "perRecruit"
+
+IPM.out <- readRDS("ArcticFoxIPM_newSetup_COATData_t2024.rds")
+
+post.data <- processPosteriorSamples(MCMC.samples = IPM.out,
+                                     Amax = Amax, Tmax = Tmax, minYear = minYear)
+
+paramSamples <- extractParamSamples(sampleMat = post.data$sampleMat,
+                                     Amax = Amax, Tmax = Tmax)
+
+sensitivities <- calculateSensitivities(paramSamples = paramSamples,
+                                         Amax = Amax, CI = CI,
+                                         Immigration = Immigration,
+                                         HazardRates = HazardRates)
+```
+
+With `PopStructure = FALSE`, we use age-specific population sizes ($N_a$), as in the original analysis. The resulting contribution (now labelled population size in the plots) encompasses variation in both total population size and age structure. With `PopStructure = TRUE`, we use age proportions ($n_a$) instead. If we combine this with absolute immigration, total population size ($N_{\mathrm{tot}}$) is an additional parameter with its own sensitivity and contribution. The plots for both the random and fixed design tLTREs then show population size and age structure separately. With per-capita immigration, there is no additional total-population-size term because initial population size is already incorporated in the immigration rate; the per-recruit option also does not include a separate total-population-size term.
+
+When comparing with the original results, we can therefore sum the contributions of age structure and total population size from the proportions-based **absolute-immigration** LTRE, within each posterior draw and (for the fixed design) pair of intervals, before calculating the posterior median and credible interval. The sum is the counterpart to the original count-based contribution, though the two approximations need not be numerically identical because the reference conditions and the derivatives depend on the parameterization. With per-capita immigration, adding a separate size contribution is not possible: the effect of the changing denominator is included in immigration. Sensitivities have the units of the original parameter; elasticities scale them by the reference parameter value and realized growth. We use sensitivities, not elasticities, when calculating the contributions.
+
+### Diagnostics: random design
+
+```{r}
+#| eval: false
+randomLTRE <- runLTRE_randomDesign(paramSamples = paramSamples,
+                                    sensitivities = sensitivities,
+                                    Amax = Amax, Tmax = Tmax,
+                                    HazardRates = HazardRates,
+                                    PopStructure = PopStructure,
+                                    CI = CI, Immigration = Immigration)
+
+plotLTRE_randomDesign(LTRE_results = randomLTRE,
+                       Amax = Amax,
+                       HazardRates = HazardRates,
+                       PopStructure = PopStructure)
+
+randomLTRE.check <- checkLTRE_randomDesign(LTRE_results = randomLTRE,
+                                            paramSamples = paramSamples,
+                                            Amax = Amax, Tmax = Tmax,
+                                            CI = CI, plot = TRUE, save = TRUE)
+```
+
+We separately evaluate (1) how well the deterministic projection reproduces the temporal pattern and variance of realized population growth and (2) how well the tLTRE approximates variation in the projection. We do so because these two discrepancies have different origins. Even with correct sensitivities and a very accurate first-order approximation, the tLTRE cannot be expected to account for realizations of demographic stochasticity that are not represented by variation in the vital rates. Conversely, good agreement with realized growth alone may reflect cancellation of approximation and projection discrepancies.
+
+The function `checkLTRE_randomDesign()` (introduced in [0480105](https://github.com/COATnor/S_arcticfox_IPM/commit/04801059988ebba5f8d4999ccbc60f13c751ec82)) returns posterior summaries of three quantities (temporal variance of realized growth, temporal variance of projected growth and the sum of contributions), ratios of these quantities calculated within draws, and temporal correlations between realized and projected growth. For per-recruit immigration, it additionally quantifies the discrepancy between the projection under the parameterization and that based on absolute immigration. The number of valid draws used in each summary is reported. Ratios with a zero denominator and correlations involving a series without temporal variation are undefined.
+
+For the final revised workflow (per-capita immigration, 1997–2024, 45,000 posterior draws), we obtained the following:
+
+```{r}
+#| label: tbl-final-random
+#| tbl-cap: "Random design diagnostics after the reference-condition refinements. Median [95% CrI], based on 45,000 posterior draws."
+v <- bind_rows(
+  readData("2024_perCapita_variance_summary.csv") %>% mutate(Type = "Temporal variance"),
+  readData("2024_perCapita_ratio_summary.csv") %>% mutate(Type = "Variance ratio"),
+  readData("2024_perCapita_cor_summary.csv") %>% mutate(Type = "Temporal correlation"))
+v[["Median [95% CrI]"]] <- showCI(v)
+v$Quantity <- recode(v$Quantity, Projected_vs_Realized = "Projected / realized",
+                     Explained_vs_Projected = "Explained / projected",
+                     Explained_vs_Realized = "Explained / realized")
+v$Quantity[v$Type == "Temporal correlation"] <- "Projected vs. realized"
+kable(v %>% select(Type, Quantity, `Median [95% CrI]`, n.valid),
+      col.names = c("Diagnostic", "Quantity", "Median [95% CrI]", "Valid draws"))
+```
+
+Most importantly, the summed contributions are in close agreement with the projected temporal variance: the median ratio is 0.970, and the 95% credible interval around the ratio is relatively narrow. The projection itself agrees well with the realized variance (median ratio 0.975), but we see more posterior variation in the ratio, consistent with the fact that projections describe expectations rather than realized demographic outcomes. These diagnostics should not be interpreted as proportions of variance explained in the sense of $R^2$.
+
+```{r}
+#| label: fig-final-random
+#| fig-cap: "Final random-design tLTRE: agreement between the sum of contributions and temporal variance in realized (left) and projected (right) population growth across posterior draws."
+#| fig-width: 9
+#| fig-height: 4.5
+if(hasData("2024_perCapita_diagnostics.csv")){
+  x <- readData("2024_perCapita_diagnostics.csv") %>%
+    select(Realized, Projected, Explained) %>% pivot_longer(c(Realized, Projected), names_to = "Reference", values_to = "Variance")
+  x$Reference <- factor(x$Reference, levels = c("Realized", "Projected"))
+  ggplot(x, aes(Variance, Explained)) +
+    geom_point(alpha = .15, size = .4) + geom_abline(slope = 1, intercept = 0, colour = "red") +
+    facet_wrap(~Reference) + coord_equal() +
+    labs(x = "Temporal variance in population growth", y = "Sum of LTRE contributions")
+}else{cat("Figure pending export of final random-design diagnostics.")}
+```
+
+The contribution distributions from our final random-design analysis are shown below. Immigration per capita still has the largest median contribution (0.0965 [0.0279, 0.2825]), compared to the combined annual mortality contribution (0.0199 [-0.0041, 0.0735]) and age structure (0.0140 [0.0010, 0.0411]). While the extreme right tail of the per-recruit contribution is greatly reduced, this does not resolve the concern about potentially inflated temporal variation in estimated immigration (see the final section).
+
+```{r}
+#| label: fig-final-random-contributions
+#| fig-cap: "Grouped random-design contributions in the final per-capita analysis (1997–2024; age proportions and mortality hazards). Violin densities and median lines use all 45,000 draws; the full contribution range is shown."
+#| fig-width: 9
+#| fig-height: 4.5
+final.labels <- labels.group
+final.labels["Immigration"] <- "Immigration per capita"
+violinPlot(readData("2024_perCapita_contributions.csv"), groups,
+           display.labels = final.labels)
+```
+
+### Diagnostics: fixed design
+
+For the fixed design tLTRE, the `runLTRE_fixedDesign_allYears()` function is a wrapper around `runLTRE_fixedDesign()`, calling it for every pair of consecutive projection intervals. We extended the implementation to the three immigration parameterizations in [9c76f3d](https://github.com/COATnor/S_arcticfox_IPM/commit/9c76f3d17a626b89c11a7c072059c785abf7ea80). We calculate the sensitivities for each pair separately, using the mean conditions of the two intervals as opposed to the mean across all intervals.
+
+```{r}
+#| eval: false
+fixedLTRE <- runLTRE_fixedDesign_allYears(paramSamples = paramSamples,
+                                           Amax = Amax, Tmax = Tmax,
+                                           HazardRates = HazardRates,
+                                           PopStructure = PopStructure,
+                                           CI = CI, Immigration = Immigration)
+
+plotLTRE_fixedDesign(LTRE_results = fixedLTRE,
+                      Amax = Amax, Tmax = Tmax, minYear = minYear,
+                      HazardRates = HazardRates,
+                      PopStructure = PopStructure)
+
+fixedLTRE.check <- checkLTRE_fixedDesign(LTRE_results = fixedLTRE,
+                                         paramSamples = paramSamples,
+                                         Amax = Amax, Tmax = Tmax, minYear = minYear,
+                                         CI = CI, plot = TRUE, save = TRUE)
+```
+
+The analogue of the random design check is to compare the realized change in growth between intervals, the projected change, and the sum of contributions. For each draw and pair of intervals, the error can be split into two components (for absolute and per-capita):
+
+$$
+\underbrace{\Delta\lambda_{\mathrm{LTRE}}-\Delta\lambda}_{\text{total discrepancy}} =
+\underbrace{\Delta g-\Delta\lambda}_{\text{projection discrepancy}}+
+\underbrace{\Delta\lambda_{\mathrm{LTRE}}-\Delta g}_{\text{Taylor approximation error}}.
+$$
+
+For per-recruit immigration, a third component quantifies the difference between the two types of projection. For each pair of intervals, we calculate the median signed difference (bias), median absolute error and root mean squared error (RMSE) across draws. In addition, we provide posterior summaries of signed discrepancies. Note that the median of the errors need not equal the difference in medians of the individual quantities.
+
+```{r}
+#| label: fig-fixed-contributions
+#| fig-cap: "Comparison of fixed-design contribution plots (original and revised). Original values are relabelled by the junction of projection intervals, one year later than the published plot. The original immigration calculation also had a separate index error; simply changing the labels does not correct it. The revised model uses per-capita immigration and separates harvest and natural mortality."
+#| fig-width: 10
+#| fig-height: 6
+files <- c("legacy_fixed_contributions.csv", "2024_fixed_contributions.csv")
+if(hasData(files[2])){
+  available <- which(file.exists(file.path(data.dir, files)))
+  x <- bind_rows(lapply(available, function(i){
+    z <- readData(files[i])
+    vars <- if(i == 1) c("Annual_mortality","Denning","Pregnancy","Fetus","Population_size","Immigration") else groups
+    z %>% select(Year, all_of(vars)) %>% pivot_longer(-Year, names_to = "Variable", values_to = "Contribution") %>%
+      mutate(Analysis = c("Original (1997–2019)", "Revised (1997–2024)")[i])
+  }))
+  ggplot(x, aes(Year, Contribution, fill = Variable)) +
+    geom_col(width = .9) + geom_hline(yintercept = 0, linetype = "dashed") +
+    facet_wrap(~Analysis, ncol = 1, scales = "free_x") +
+    scale_fill_viridis_d(labels = function(x) unname(labels.group[x])) + labs(x = "Junction census year", fill = NULL)
+}else{cat("Figure pending export of final fixed-design results.")}
+```
+
+The revised and original plots illustrate the combined effect of the updated time period, IPM fit, coding corrections, and new immigration parameterization. We should not attribute every difference in the two figures to an error in the original fixed design tLTRE. In particular, the 1998–2018 range in the original result (after relabelling) overlaps only part of the new 1998–2023 range. The bars show median individual contributions; the sum of those medians need not equal the median total contribution. We use the latter for the diagnostics.
+
+```{r}
+#| label: fig-fixed-agreement
+#| fig-cap: "Agreement of median changes in realized and projected population growth with median summed fixed-design contributions. Each point represents the junction of two consecutive projection intervals (1998–2023)."
+#| fig-width: 9
+#| fig-height: 4.5
+if(hasData("2024_fixed_fixed.check.csv")){
+  x <- readData("2024_fixed_fixed.check.csv") %>%
+    select(Year, Realized, Projected, Explained) %>%
+    pivot_longer(c(Realized, Projected), names_to = "Reference", values_to = "Change")
+  x$Reference <- factor(x$Reference, levels = c("Realized", "Projected"))
+  ggplot(x, aes(Change, Explained)) +
+    geom_point() + geom_text(aes(label = Year), size = 2.4, vjust = -0.6, check_overlap = TRUE) +
+    geom_abline(slope = 1, intercept = 0, colour = "red") + coord_equal() +
+    facet_wrap(~Reference) +
+    labs(x = "Change in population growth", y = "Sum of LTRE contributions")
+}else{cat("Figure pending export of final fixed-design change summaries.")}
+```
+
+```{r}
+#| label: fig-fixed-errors
+#| fig-cap: "Year-specific RMSE and median signed error across posterior draws. Projection discrepancies dominate over errors due to the Taylor approximation."
+#| fig-width: 10
+#| fig-height: 5
+if(hasData("2024_fixed_error.check.csv")){
+  x <- readData("2024_fixed_error.check.csv") %>%
+    pivot_longer(-Year, names_to = c("Quantity", "Source"), names_sep = "_", values_to = "Error") %>%
+    mutate(Source = recode(Source, proj = "Projection", LTRE = "Taylor approximation"))
+  ggplot(x, aes(Year, Error, colour = Source)) +
+    geom_hline(yintercept = 0, linetype = "dotted") +
+    geom_line() + geom_point(size = 1.4) +
+    facet_wrap(~Quantity, scales = "free_y", ncol = 1) +
+    labs(x = "Junction census year", y = NULL, colour = NULL)
+}else{cat("Figure pending export of year-specific error diagnostics.")}
+```
+
+For our final per-capita implementation we found that the errors due to the Taylor approximation were small (median signed errors between approximately -0.003 and 0.004 across years, with RMSEs in the range 0.003–0.022). In contrast, the RMSEs of the projection discrepancies ranged between 0.123 and 0.242. The median year-specific RMSE across years was 0.010 for the LTRE approximation, compared to 0.149 for the projection discrepancy. For example, in 2020 the realized change was estimated to be 0.856 and the sum of the tLTRE contributions 0.672 (posterior medians); the RMSE of the projection discrepancy was 0.242 while the RMSE of the Taylor approximation was only 0.014. Thus, the main discrepancy in this year is associated with the demographic projection, not with the calculation of the sensitivities or their use in the tLTRE. The fixed design approximation based on per-capita immigration performs well for this fit.
+
+## Remaining issue: temporal variation in immigration estimated by the IPM
+
+Even after addressing coding errors and identifying a formulation with good tLTRE approximation performance, we have a potential problem with inference about the demographic contribution of immigration. Immigration is not directly informed by a dedicated dataset in the arctic fox IPM, and hence there is an inherent risk that variation in population dynamics is attributed to immigration that might equally well be attributed to other demographic processes (see [Paquet et al. 2021](https://doi.org/10.1111/2041-210X.13667)).
+
+In earlier revisions of the IPM, we replaced the original Poisson layer for realized immigration with deterministic rounding of the expected number of immigrants, and replaced the Normal distribution for expected immigration with a zero-truncated Normal distribution. The latter was necessary to avoid negative intensities. Inspection of earlier stepwise model comparisons suggests that replacing the Poisson layer alone had little effect on estimated parameters, whereas the introduction of the truncated Normal distribution resulted in lower estimates of `avgImm` and `sigma.mO` and higher estimates of `sigma.Imm`. The location and scale parameters of a truncated Normal are not directly comparable with the mean and standard deviation of an untruncated Normal; this is part of the explanation. Another possibility is that the original formulation implicitly penalized intensities that are incompatible with the Poisson distribution. Explicit truncation may have removed this inadvertent regularization. These are hypotheses to be investigated, not a result of the tLTRE comparisons themselves.
+
+We have therefore opened [issue #15](https://github.com/COATnor/S_arcticfox_IPM/issues/15) to address the immigration submodel. We intend to investigate the use of lognormal and Gamma distributions for the latent intensity (with a narrower uniform or weakly informative prior, respectively), and the use of both distributions with shrinkage priors on temporal variation following [Knape et al. (2023)](https://doi.org/10.1111/1365-2656.13990). For these comparisons, we plan to restore the Poisson layer for realized immigration. The Gaussian-process approach of [Christian et al. (2024)](https://doi.org/10.1111/1365-2656.14053) could be another alternative should independent annual random effects with regularizing priors prove insufficient.
+
+We will use the revised tLTRE workflow and the diagnostics presented here to evaluate the consequences of the different immigration submodels. The results of the present analyses support our choice of immigration parameterization for the tLTREs; they do not yet establish what the true contribution of immigration was, or which IPM specification provides the best estimate of it.
+
+## Use of AI in preparing this vignette
+
+This vignette was drafted by OpenAI's ChatGPT (GPT-6.2, as identified in the drafting environment) to synthesize the interactive session in which the revised LTRE analyses were developed and tested. The session involved iterative discussion of model equations and biological interpretation, inspection and revision of R code, diagnostic comparisons of model fits and LTRE outputs, and verification of relevant Git commit identifiers and the open immigration-model issue. The AI was instructed to consult the researcher's existing workflow vignettes as examples of writing style. Scientific decisions, testing of actual posterior fits, and commits to the project were done manually by us, and we also reviewed and adapated the original draft vignette.
+
+The revision and documentation work recorded here took place in December 2026 (the vignette draft was prepared on 24 December 2026), using ChatGPT's agent-enabled collaborative workspace and code execution tools, with GitHub history accessed read-only through the browser. The exported numerical results were generated on our local machine using R 4.5.0 on Windows 11 (x86-64), with NIMBLE 1.4.3, ggplot2 3.5.2, dplyr 1.2.1 and matrixStats 1.5.0; see `LTRE_vignette_data/export_sessionInfo.txt` for the full session information. The corresponding code commits are recorded in `export_commit.txt` and `historical_commit.txt`. The AI independently checked the CSV summaries and sample-wise sums of random-design contributions using Python, but was unable to run R or render Quarto in its own execution environment.

@@ -21,6 +21,13 @@ plotSensitivities <- function(sensitivities, Amax, PopStructure = TRUE, CI = 0.9
   }
   probs <- c((1-CI)/2, 0.5, 1-(1-CI)/2)
   
+  ## Specify immigration parameter and label
+  Immigration <- sensitivities$Immigration
+  imm.param <- switch(Immigration, perRecruit = "immPR", absolute = "Imm", perCapita = "immPC")
+  imm.label <- switch(Immigration, perRecruit = "Immigration per recruit", absolute = "Immigration", perCapita = "Immigration per capita")
+  size.panel <- Immigration == "absolute" & PopStructure
+  file.suffix <- ifelse(Immigration == "perRecruit", "", paste0("_", Immigration))
+  
   ## Specify population structure/size and age labels
   pop.param <- ifelse(PopStructure, "n", "N")
   pop.label <- ifelse(PopStructure, "Population structure", "Population size")
@@ -56,19 +63,25 @@ plotSensitivities <- function(sensitivities, Amax, PopStructure = TRUE, CI = 0.9
       type = rep(c("Annual survival", "Harvest mortality", "Natural mortality",
                    "Pregnancy rate", "Fetus number",
                    "Denning survival", "Denning mortality",
-                   "Immigration rate", pop.label), each = nosamples),
+                   imm.label, pop.label), each = nosamples),
       estimate = c(rowSums(params$S), rowSums(params$mH), rowSums(params$mO),
                    rowSums(params$Psi), rowSums(params$rho),
                    params$S0, params$m0,
-                   params$immR, rowSums(params[[pop.param]]))
+                   params[[imm.param]], rowSums(params[[pop.param]]))
       
     )
     
+    if(size.panel){
+      sum.data <- rbind(sum.data, data.frame(type = "Population size", estimate = params$N_tot))
+    }
+    
     ## Re-order factor levels
-    sum.data$type <- factor(sum.data$type, levels = c("Annual survival", "Harvest mortality", "Natural mortality",
+    typeList <- c("Annual survival", "Harvest mortality", "Natural mortality",
                                                       "Pregnancy rate", "Fetus number",
                                                       "Denning survival", "Denning mortality",
-                                                      "Immigration rate", pop.label))
+                                                      imm.label, pop.label)
+    if(size.panel){typeList <- c(typeList, "Population size")}
+    sum.data$type <- factor(sum.data$type, levels = typeList)
     
     
     #----------------------------#
@@ -76,14 +89,14 @@ plotSensitivities <- function(sensitivities, Amax, PopStructure = TRUE, CI = 0.9
     #----------------------------#
     
     ## Bind all data into a data frame
-    age.data <- data.frame(rlist::list.cbind(params))
+    age.data <- data.frame(rlist::list.cbind(params[names(params) != "N_tot"]))
     
     ## Change column names
     colnames(age.data) <- c(
       paste0("S_", 1:Amax), paste0("mH_", 1:Amax), paste0("mO_", 1:Amax),
       paste0("Psi_", 1:Amax), paste0("rho_", 1:Amax),
       "S0", "m0", 
-      "immR", paste0("n_", 1:Amax), paste0("N_", 1:Amax)
+      imm.param, paste0("n_", 1:Amax), paste0("N_", 1:Amax)
     )
     
     ## Sum adult survival and mortality samples before plotting
@@ -108,8 +121,11 @@ plotSensitivities <- function(sensitivities, Amax, PopStructure = TRUE, CI = 0.9
     #---------------------------------#
     
     ## Plot colors
-    temp.colors <- paletteer::paletteer_c("grDevices::Temps", length(unique(sum.data$type))-3)
+    temp.colors <- paletteer::paletteer_c("grDevices::Temps", 6)
     plot.colors <- c("#047993FF", "#005F94FF", temp.colors[1:3], rep(temp.colors[4], 2), temp.colors[5:6])
+    
+    plot.colors.sum <- plot.colors
+    if(size.panel){plot.colors.sum <- c(plot.colors.sum, "grey50")}
     
     ## Summed estimates for all parameters
     addline_format <- function(x,...){
@@ -121,12 +137,9 @@ plotSensitivities <- function(sensitivities, Amax, PopStructure = TRUE, CI = 0.9
       geom_hline(yintercept = 0, color = "grey70", linetype = "dashed") + 
       ylab(ifelse(i == 1, "Sensitivity", "Elasticity")) + 
       xlab('') + 
-      scale_fill_manual(values = plot.colors) + 
-      scale_color_manual(values = plot.colors) + 
-      scale_x_discrete(labels = addline_format(c("Annual survival", "Harvest mortality", "Natural mortality",
-                                                 "Pregnancy rate", "Fetus number",
-                                                 "Denning survival", "Denning mortality",
-                                                 "Immigration rate", pop.label))) + 
+      scale_fill_manual(values = plot.colors.sum) + 
+      scale_color_manual(values = plot.colors.sum) + 
+      scale_x_discrete(labels = addline_format(typeList)) + 
       theme_bw() + 
       theme(legend.position = 'none', panel.grid = element_blank(), axis.text.x = element_text(size = 12), axis.title = element_text(size = 12))
     
@@ -189,7 +202,7 @@ plotSensitivities <- function(sensitivities, Amax, PopStructure = TRUE, CI = 0.9
     p.n
     
     ## Combine panels and save to pdf
-    pdf(paste0("Plots/", ifelse(i == 1, "Sensitivities", "Elasticities"), "_sum.pdf"), width = 10, height = 6)
+    pdf(paste0("Plots/", ifelse(i == 1, "Sensitivities", "Elasticities"), file.suffix, "_sum.pdf"), width = 10, height = 6)
     print(
       p.sum
     )
@@ -197,14 +210,14 @@ plotSensitivities <- function(sensitivities, Amax, PopStructure = TRUE, CI = 0.9
     
     ## Absolute elasticities summed across age classes
     if(i == 2){
-      pdf("Plots/Elasticities_abs_sum.pdf", width = 10, height = 6)
+      pdf(paste0("Plots/Elasticities", file.suffix, "_abs_sum.pdf"), width = 10, height = 6)
       print(
         p.sum %+% dplyr::mutate(sum.data, estimate = abs(estimate)) + ylab("Absolute elasticity")
       )
       dev.off()
     }
     
-    pdf(paste0("Plots/", ifelse(i == 1, "Sensitivities", "Elasticities"), "_age.pdf"), width = 7, height = 8)
+    pdf(paste0("Plots/", ifelse(i == 1, "Sensitivities", "Elasticities"), file.suffix, "_age.pdf"), width = 7, height = 8)
     print(
       (p.mH + labs(tag = 'a)') | p.mO + labs(tag = 'b)')) / (p.S + labs(tag = 'c)')| p.Psi + labs(tag = 'd)')) / (p.rho  + labs(tag = 'e)')| p.n + labs(tag = 'f)'))
     )
@@ -213,9 +226,9 @@ plotSensitivities <- function(sensitivities, Amax, PopStructure = TRUE, CI = 0.9
   }  
   
   ## Return list of plots
-  plotList <- c(paste0("Plots/", c("Sensitivities", "Elasticities"), "_sum.pdf"),
-                paste0("Plots/", c("Sensitivities", "Elasticities"), "_age.pdf"),
-                "Plots/Elasticities_abs_sum.pdf")
+  plotList <- c(paste0("Plots/", c("Sensitivities", "Elasticities"), file.suffix, "_sum.pdf"),
+                paste0("Plots/", c("Sensitivities", "Elasticities"), file.suffix, "_age.pdf"),
+                paste0("Plots/Elasticities", file.suffix, "_abs_sum.pdf"))
   
   return(plotList)
   

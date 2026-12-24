@@ -12,6 +12,7 @@
 #' proportions (n). If FALSE, runs LTRE with respect to age-specific population numbers (N).
 #' @param save logical. If TRUE, saves the results as an .rds file. If FALSE (default) 
 #' results are only returned in the console. 
+#' @param Immigration character. Immigration parameterization: perCapita (default), absolute, or perRecruit.
 #' @param CI numeric. Width of the credible interval (default = 0.95).
 #'
 #' @return  a list of lists containing results of the LTRE analysis. Object 'contList' 
@@ -24,7 +25,7 @@
 #'
 #' @examples
 
-runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, PopStructure = TRUE, save = FALSE, CI = 0.95){
+runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, PopStructure = TRUE, save = FALSE, CI = 0.95, Immigration = "perCapita"){
 
   #-------#
   # SETUP #
@@ -35,11 +36,21 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
   }
   probs <- c((1-CI)/2, 0.5, 1-(1-CI)/2)
   
+  if(length(t_pair) != 2 || any(!is.finite(t_pair)) || t_pair[1] >= t_pair[2]){
+    stop("t_pair must specify two distinct growth intervals in chronological order.")
+  }
+  
+  Immigration <- match.arg(Immigration, c("perCapita", "absolute", "perRecruit"))
+  imm.param <- switch(Immigration, perRecruit = "immPR", absolute = "Imm", perCapita = "immPC")
+  
   ## Extract number of samples
   nosamples <- length(paramSamples$t_mean$lambda)
 
   ## List parameters to ignore
-  dropParams <- c("N_tot")
+  dropParams <- setdiff(c("immPR", "Imm", "immPC"), imm.param)
+  if(Immigration != "absolute" || !PopStructure){
+    dropParams <- c(dropParams, "N_tot")
+  }
   
   if(HazardRates){
     dropParams <- c(dropParams, "S", "S0")
@@ -84,6 +95,7 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
   }
   
   contCount <- length(contList)
+  contNames <- names(contList)
   
   contList$delta_lambda <- rep(NA, nosamples)
   contList$delta_loglambda <- rep(NA, nosamples)
@@ -96,9 +108,27 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
   sensitivities <- calculateSensitivities(paramSamples = paramSamples,
                                           Amax = Amax,
                                           t_period = t_pair,
-                                          CI = CI)
+                                          CI = CI, Immigration = Immigration, HazardRates = HazardRates)
   
-  sensList <- sensitivities$sensitivity$samples[-dropIdx]
+  ## Match sensitivities to parameters by name (lambda has no sensitivity)
+  sensNames <- paste0("sens_", setdiff(names(paramList), "lambda"))
+  if(anyDuplicated(names(paramList)) || anyDuplicated(names(sensitivities$sensitivity$samples)) ||
+     !all(sensNames %in% names(sensitivities$sensitivity$samples))){
+    stop("Parameter and sensitivity names do not match.")
+  }
+  sensList <- sensitivities$sensitivity$samples[paste0("sens_", names(paramList))]
+  for(param in setdiff(names(paramList), "lambda")){
+    sens <- sensList[[paste0("sens_", param)]]
+    if(length(dim(paramList[[param]])) == 3){
+      if(!identical(dim(sens), c(as.integer(nosamples), as.integer(Amax)))){
+        stop(paste("Unexpected sensitivity dimensions for", param))
+      }
+    }else{
+      if(!is.null(dim(sens)) || length(sens) != nosamples){
+        stop(paste("Unexpected sensitivity dimensions for", param))
+      }
+    }
+  }
   
   
   #--------------------------------------------------------#
@@ -119,7 +149,7 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
       }
       
       # Set time interval based on parameter
-      if(names(paramList)[x] %in% c("Psi", "rho", "S0", "m0", "immR")){
+      if(names(paramList)[x] %in% c("Psi", "rho", "S0", "m0", "immPR", "Imm", "immPC")){
         tInt <- t_pair + 1
       }else{
         tInt <- t_pair
@@ -133,14 +163,14 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
         
         for(a in 1:Amax){
           tempList <- c(tempList, list(diff(paramList[[x]][i, a, tInt])))
-          tempListS <- c(tempListS, list(sensList[[x]][i, a]))
+          tempListS <- c(tempListS, list(sensList[[paste0("sens_", names(paramList)[x])]][i, a]))
         }
         names(tempList) <- paste0(names(paramList)[x], "_", 1:Amax)
         names(tempListS) <- paste0(names(paramList)[x], "_", 1:Amax)
       }else{
         
         tempList <- list(diff(paramList[[x]][i, tInt]))
-        tempListS <- list(sensList[[x]][i])
+        tempListS <- list(sensList[[paste0("sens_", names(paramList)[x])]][i])
         names(tempList) <- names(paramList)[x]
         names(tempListS) <- names(paramList)[x]
       }
@@ -152,6 +182,14 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
     ## Convert parameter and sensitivity lists to vectors
     paramvec <- do.call(c, param_list)
     sensvec <- do.call(c, sens_list)
+    
+    ## Check expanded parameter and sensitivity names and use a common order
+    if(anyDuplicated(names(paramvec)) || anyDuplicated(names(sensvec)) ||
+       !setequal(names(paramvec), contNames) || !setequal(names(sensvec), contNames)){
+      stop("Expanded parameter and sensitivity names do not match.")
+    }
+    paramvec <- paramvec[contNames]
+    sensvec <- sensvec[contNames]
     
     ## Calculate and save change in lambda 
     contList$delta_lambda[i] <- diff(paramList$lambda[i, t_pair])
@@ -165,7 +203,7 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
     
     ## Insert contributions into storage list
     for(x in 1:length(cont)){
-      contList[[x]][i] <- cont[x]
+      contList[[names(cont)[x]]][i] <- cont[x]
     }
     
   }
@@ -186,10 +224,10 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
   
   
   ## Calculate summed contributions for age-specific parameters
-  sumParams <- names(paramList)[which(!(names(paramList) %in% c("S0", "m0", "immR", "lambda")))] 
+  sumParams <- names(paramList)[sapply(paramList, function(x) length(dim(x)) == 3)] 
   
   for(x in 1:length(sumParams)){
-    subList <- contList$cont[which(grepl(paste0(sumParams[x], "_"), names(contList$cont)))]
+    subList <- contList$cont[paste0(sumParams[x], "_", 1:Amax)]
     
     contList$cont$newSum <- rowSums(dplyr::bind_rows(subList))
     names(contList$cont)[which(names(contList$cont) == "newSum")] <- paste0(sumParams[x], "_sum")
@@ -214,6 +252,8 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
   contData <- cbind(contData, stringr::str_split_fixed(contData$name, "_", 2))
   colnames(contData) <- c("Variable", "Contribution", "Parameter", "AgeClass")
   
+  contData$Parameter[contData$Variable == "N_tot"] <- "N_tot"
+  contData$AgeClass[contData$Variable == "N_tot"] <- NA
   contData$AgeClass[which(contData$AgeClass == "")] <- NA
   
   
@@ -228,10 +268,13 @@ runLTRE_fixedDesign <- function(paramSamples, t_pair, Amax, HazardRates = TRUE, 
   
   results <- list(contList = contList,
                   contData = contData,
-                  contData_summary = contData_summary)
+                  contData_summary = contData_summary,
+                  Immigration = Immigration,
+                  HazardRates = HazardRates,
+                  PopStructure = PopStructure)
   
   if(save){
-    saveRDS(results, file = paste0("LTREresults_fixedDesign_t", t_pair[1], "-t", t_pair[2], ".rds"))
+    saveRDS(results, file = paste0("FixedLTRE_t", t_pair[1], "-t", t_pair[2], ifelse(Immigration == "perRecruit", "", paste0("_", Immigration)), ".rds"))
   }
   
   return(results)
