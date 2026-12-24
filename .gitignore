@@ -63,3 +63,7 @@ Sea_ice_coverage_Svalbard_foxes_habitat_1997-2024/
 
 # PDF figures
 *.pdf
+
+# Retain data for reproducing the LTRE revision vignette
+!vignettes/LTRE_revision/LTRE_vignette_data/**/*.csv
+!vignettes/LTRE_revision/LTRE_vignette_data/**/*.txt

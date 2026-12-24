@@ -1,0 +1,6 @@
+"Run","Description","CorrectRep","CorrectAdult","CorrectCov","RevisedRef","LiteralIndices"
+"D1","Legacy formulas",FALSE,FALSE,FALSE,FALSE,FALSE
+"D2","Correct reproductive sensitivities",TRUE,FALSE,FALSE,FALSE,FALSE
+"D3","Correct adult mortality sensitivities",TRUE,TRUE,FALSE,FALSE,FALSE
+"D4","Correct covariance matrix",TRUE,TRUE,TRUE,FALSE,FALSE
+"D5","Adopt revised temporal references",TRUE,TRUE,TRUE,TRUE,FALSE
