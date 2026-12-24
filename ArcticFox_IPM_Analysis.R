@@ -507,6 +507,11 @@ plotLTRE_randomDesign(LTRE_results = randomLTRE,
                       HazardRates = HazardRates,
                       PopStructure = PopStructure)
 
+## Check approximation quality of random design LTRE
+randomLTRE.check <- checkLTRE_randomDesign(LTRE_results = randomLTRE,
+                                             paramSamples = paramSamples,
+                                             Amax = Amax, Tmax = Tmax, CI = CI)
+
 ## Optional: Summarize temporal variance and covariance contributions
 # varCont <- summarizeLTRE_variance(LTRE_results = randomLTRE,
 #                                    paramSamples = paramSamples,
@@ -525,6 +530,11 @@ plotLTRE_fixedDesign(LTRE_results = fixedLTRE,
                      Amax = Amax, Tmax = Tmax, minYear = minYear, 
                      HazardRates = HazardRates, 
                      PopStructure = PopStructure)
+
+## Check approximation quality of fixed design LTRE
+fixedLTRE.check <- checkLTRE_fixedDesign(LTRE_results = fixedLTRE,
+                                           paramSamples = paramSamples,
+                                           Amax = Amax, Tmax = Tmax, minYear = minYear, CI = CI)
 
 ## Calculate post-hoc parameter correlations to check for signs of density dependence
 calculate_p.hoc_param.corr(MCMC.samples = IPM.out, 
