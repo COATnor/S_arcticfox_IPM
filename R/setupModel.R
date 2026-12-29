@@ -43,7 +43,8 @@ setupModel <- function(modelCode,
               "mean.rho", "a.eff1", "betaRC.rho", "betaSI.rho", "betaY.rho", "sigma.rho", 
               "epsilon.mH", "epsilon.mO", "epsilon.m0", "epsilon.Psi", "epsilon.rho",
               "par.a", "par.b", "par.c", "betaY.Psi", "betaRC.Psi", "betaSI.Psi", "sigma.Psi",
-              "m0t", "S", "mH", "mO", "Psi", "rho"
+              "m0t", "S", "mH", "mO", "Psi", "rho",
+              "RdCarcass", "SeaIceIsfj", "GooseRep"
   )
   
   ## Add additional parameters to monitor depending on model version
