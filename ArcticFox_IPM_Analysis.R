@@ -465,26 +465,15 @@ plotIPM_ageEffects(MCMC.samples = IPM.out,
                    nim.constants = input.data$IPM.constants,
                    Amax = Amax)
 
-## Decompose temporal variance in vital rates
-varDecomp <- calculateVarianceDecomposition(post.data = post.data,
-                                            nim.data = input.data$IPM.data,
-                                            Tmax = Tmax,
-                                            cov.names = c(cov.names, "HPeriod"),
-                                            slope.names = c(slope.names, "betaHP.mH"),
-                                            cov.labels = c(cov.labels[names(cov.labels) != "Year"],
-                                            Year = "Time trend", 
-                                            HPeriod = "Hunting period"),
-                                            juv.only = "betaG.mO",
-                                            cov.offset = c(betaRC.mO = 1, betaSI.mO = 1),
-                                            time.offset = c(mO = -1, mH = -1),
-                                            CI = 0.95, plot = TRUE, save = TRUE)
 
 #########################
 # 7) FOLLOW-UP ANALYSES #
 #########################
 
-## Set sensitivity/LTRE options
+## Define credible interval for derivative results
 CI <- 0.95
+
+## Set sensitivity/LTRE options
 HazardRates <- TRUE
 PopStructure <- TRUE
 Immigration <- "perCapita" # "perCapita", "absolute", "perRecruit"
@@ -549,6 +538,25 @@ fixedLTRE.check <- checkLTRE_fixedDesign(LTRE_results = fixedLTRE,
                                            paramSamples = paramSamples,
                                            Amax = Amax, Tmax = Tmax, minYear = minYear, CI = CI)
 
-## Calculate post-hoc parameter correlations to check for signs of density dependence
-calculate_p.hoc_param.corr(MCMC.samples = IPM.out, 
-                           Tmax = Tmax)
+## Decompose temporal variance in vital rates
+varDecomp <- calculateVarianceDecomposition(post.data = post.data,
+                                            nim.data = input.data$IPM.data,
+                                            Tmax = Tmax,
+                                            cov.names = c(cov.names, "HPeriod"),
+                                            slope.names = c(slope.names, "betaHP.mH"),
+                                            cov.labels = c(cov.labels[names(cov.labels) != "Year"],
+                                                           Year = "Time trend", 
+                                                           HPeriod = "Hunting period"),
+                                            juv.only = "betaG.mO",
+                                            cov.offset = c(betaRC.mO = 1, betaSI.mO = 1),
+                                            time.offset = c(mO = -1, mH = -1),
+                                            CI = CI, 
+                                            plot = TRUE, save = TRUE)
+
+## Calculate post-hoc parameter correlations to check for signs of density dependence & trade-offs
+paramCorr <- calculate_ParameterCorrelation(post.data = post.data,
+                                            Amax = Amax, 
+                                            Tmax = Tmax,
+                                            RepAgeClass = 2, 
+                                            CI = CI,
+                                            plot = TRUE, save = TRUE)
