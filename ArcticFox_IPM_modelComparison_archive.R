@@ -52,3 +52,39 @@ compareModels(Amax = Amax,
                               "Reassembled input data",
                               "Reassembled input data, CMR fix"), 
               plotFolder = "Plots/Comp_InputData")
+
+## Updated data (COAT database)
+compareModels(Amax = Amax, 
+              Tmax = Tmax, 
+              minYear = minYear, 
+              post.filepaths = c("ArcticFoxIPM_newSetup_ImmT_tNormal2.rds",
+                                 "ArcticFoxIPM_newSetup_localData2.rds",
+                                 "ArcticFoxIPM_newSetup_COATData.rds"), 
+              model.names = c("Original input data", 
+                              "Reassembled input data",
+                              "Updated input data (COAT)"), 
+              plotFolder = "Plots/Comp_InputDataCOAT")
+
+## Updated data (COAT database, until 2024)
+compareModels(Amax = Amax, 
+              Tmax = Tmax, 
+              minYear = minYear, 
+              post.filepaths = c("ArcticFoxIPM_newSetup_ImmT_tNormal2.rds",
+                                 "ArcticFoxIPM_newSetup_COATData_t2019.rds",
+                                 "ArcticFoxIPM_newSetup_COATData_t2024.rds"), 
+              model.names = c("Original input data", 
+                              "COAT data until 2019",
+                              "COAT data until 2024"), 
+              plotFolder = "Plots/Comp_DataCOAT2024")
+
+## Updated data, independent models (COAT database, until 2024)
+compareModels(Amax = Amax, 
+              Tmax = Tmax, 
+              minYear = minYear, 
+              post.filepaths = c("ArcticFoxIMs_newSetup_COATData_t2024.rds",
+                                 "ArcticFoxIMs2_newSetup_COATData_t2024.rds",
+                                 "ArcticFoxIPM_newSetup_COATData_t2024.rds"), 
+              model.names = c("Independent, S0-rho link", 
+                              "Independent",
+                              "Integrated"), 
+              plotFolder = "Plots/Comp_DataCOAT2024_IndepVSIntegr")

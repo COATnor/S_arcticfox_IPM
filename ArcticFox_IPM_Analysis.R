@@ -371,41 +371,18 @@ MCMCvis::MCMCtrace(IPM.out)
 # 5) MODEL COMPARISONS #
 ########################
 
-## Updated data (COAT database)
+## Updated model & data (COAT database)
 compareModels(Amax = Amax, 
               Tmax = Tmax, 
               minYear = minYear, 
-              post.filepaths = c("ArcticFoxIPM_newSetup_ImmT_tNormal2.rds",
-                                 "ArcticFoxIPM_newSetup_localData2.rds",
-                                 "ArcticFoxIPM_newSetup_COATData.rds"), 
-              model.names = c("Original input data", 
-                              "Reassembled input data",
-                              "Updated input data (COAT)"), 
-              plotFolder = "Plots/Comp_InputDataCOAT")
-
-## Updated data (COAT database, until 2024)
-compareModels(Amax = Amax, 
-              Tmax = Tmax, 
-              minYear = minYear, 
-              post.filepaths = c("ArcticFoxIPM_newSetup_ImmT_tNormal2.rds",
-                                 "ArcticFoxIPM_newSetup_COATData_t2019.rds",
+              post.filepaths = c("Results_Original/AF_IPM.rds",
+                                 "ArcticFoxIPM_newSetup_ImmT_tNormal2.rds",
                                  "ArcticFoxIPM_newSetup_COATData_t2024.rds"), 
-              model.names = c("Original input data", 
-                              "COAT data until 2019",
-                              "COAT data until 2024"), 
-              plotFolder = "Plots/Comp_DataCOAT2024")
-
-## Updated data, independent models (COAT database, until 2024)
-compareModels(Amax = Amax, 
-              Tmax = Tmax, 
-              minYear = minYear, 
-              post.filepaths = c("ArcticFoxIMs_newSetup_COATData_t2024.rds",
-                                 "ArcticFoxIMs2_newSetup_COATData_t2024.rds",
-                                 "ArcticFoxIPM_newSetup_COATData_t2024.rds"), 
-              model.names = c("Independent, S0-rho link", 
-                              "Independent",
-                              "Integrated"), 
-              plotFolder = "Plots/Comp_DataCOAT2024_IndepVSIntegr")
+              model.names = c("Original fit",
+                              "Revised model & original data",
+                              "Revised model & updated data"), 
+              model.versions = c("old", "new", "new"),
+              plotFolder = "Plots/Comp_Revision")
 
 
 ###########################################
@@ -532,18 +509,24 @@ fixedLTRE <- runLTRE_fixedDesign_allYears(paramSamples = paramSamples,
                                           Amax = Amax, Tmax = Tmax, 
                                           HazardRates = HazardRates, 
                                           PopStructure = PopStructure,
-                                          CI = CI, Immigration = Immigration)
+                                          CI = CI, 
+                                          Immigration = Immigration)
 
 ## Plot results from fixed design LTRE
 plotLTRE_fixedDesign(LTRE_results = fixedLTRE, 
-                     Amax = Amax, Tmax = Tmax, minYear = minYear, 
+                     Amax = Amax, 
+                     Tmax = Tmax, 
+                     minYear = minYear, 
                      HazardRates = HazardRates, 
                      PopStructure = PopStructure)
 
 ## Check approximation quality of fixed design LTRE
 fixedLTRE.check <- checkLTRE_fixedDesign(LTRE_results = fixedLTRE,
-                                           paramSamples = paramSamples,
-                                           Amax = Amax, Tmax = Tmax, minYear = minYear, CI = CI)
+                                         paramSamples = paramSamples,
+                                         Amax = Amax, 
+                                         Tmax = Tmax, 
+                                         minYear = minYear, 
+                                         CI = CI)
 
 ## Decompose temporal variance in vital rates
 varDecomp <- calculateVarianceDecomposition(post.data = post.data,
@@ -558,7 +541,8 @@ varDecomp <- calculateVarianceDecomposition(post.data = post.data,
                                             cov.offset = c(betaRC.mO = 1, betaSI.mO = 1),
                                             time.offset = c(mO = -1, mH = -1),
                                             CI = CI, 
-                                            plot = TRUE, save = TRUE)
+                                            plot = TRUE, 
+                                            save = TRUE)
 
 ## Calculate post-hoc parameter correlations to check for signs of density dependence & trade-offs
 paramCorr <- calculate_ParameterCorrelation(post.data = post.data,
@@ -566,4 +550,5 @@ paramCorr <- calculate_ParameterCorrelation(post.data = post.data,
                                             Tmax = Tmax,
                                             RepAgeClass = 2, 
                                             CI = CI,
-                                            plot = TRUE, save = TRUE)
+                                            plot = TRUE, 
+                                            save = TRUE)
