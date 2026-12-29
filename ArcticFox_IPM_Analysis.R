@@ -486,7 +486,8 @@ paramSamples <- extractParamSamples(sampleMat = post.data$sampleMat,
 ## Calculate sensitivities and elasticities
 sensitivities <- calculateSensitivities(paramSamples = paramSamples,
                                         Amax = Amax, 
-                                        CI = CI, Immigration = Immigration,
+                                        CI = CI, 
+                                        Immigration = Immigration,
                                         HazardRates = HazardRates)
 
 ## Plot sensitivities
@@ -498,10 +499,12 @@ plotSensitivities(sensitivities = sensitivities,
 ## Run random design LTRE
 randomLTRE <- runLTRE_randomDesign(paramSamples = paramSamples, 
                                    sensitivities = sensitivities, 
-                                   Amax = Amax, Tmax = Tmax, 
+                                   Amax = Amax, 
+                                   Tmax = Tmax, 
                                    HazardRates = HazardRates, 
                                    PopStructure = PopStructure,
-                                   CI = CI, Immigration = Immigration)
+                                   CI = CI, 
+                                   Immigration = Immigration)
 
 ## Plot results from random design LTRE
 plotLTRE_randomDesign(LTRE_results = randomLTRE,
@@ -511,14 +514,18 @@ plotLTRE_randomDesign(LTRE_results = randomLTRE,
 
 ## Check approximation quality of random design LTRE
 randomLTRE.check <- checkLTRE_randomDesign(LTRE_results = randomLTRE,
-                                             paramSamples = paramSamples,
-                                             Amax = Amax, Tmax = Tmax, CI = CI)
+                                           paramSamples = paramSamples,
+                                           Amax = Amax, 
+                                           Tmax = Tmax, 
+                                           CI = CI)
 
 ## Optional: Summarize temporal variance and covariance contributions
-# varCont <- summarizeLTRE_variance(LTRE_results = randomLTRE,
-#                                    paramSamples = paramSamples,
-#                                    sensitivities = sensitivities,
-#                                    Amax = Amax, CI = CI, save = TRUE)
+varCont <- summarizeLTRE_variance(LTRE_results = randomLTRE,
+                                  paramSamples = paramSamples,
+                                  sensitivities = sensitivities,
+                                  Amax = Amax, 
+                                  CI = CI, 
+                                  save = TRUE)
 
 ## Run fixed design LTRE
 fixedLTRE <- runLTRE_fixedDesign_allYears(paramSamples = paramSamples, 
