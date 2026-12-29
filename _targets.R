@@ -2,6 +2,8 @@
 library(targets)
 library(nimble)
 
+options(tibble.width = Inf)
+
 
 ## Source all functions in "R" folder
 sourceDir <- function(path, trace = TRUE, ...) {
@@ -19,107 +21,88 @@ sourceDir('R')
 #-----------------------------#
 
 ## Seed
-mySeed <- 10
+mySeed <- 23
 
 ## Test run vs. full run
-#testRun <- TRUE # Runs a test with only 10 MCMC iterations for model fitting
-testRun <- FALSE # Runs the full MCMC with 30000 iterations unless otherwise specified
+testRun <- TRUE # Runs a test with only 50 MCMC iterations for model fitting
+#testRun <- FALSE # Runs the full MCMC (settings specified in setupModel())
 
 ## General parameters
 Amax <- 5 # Number of age classes
-Tmax <- 18  # Number of years
-minYear <- 2004 # First year to consider
-maxAge_yrs <- 10 # Age of the oldest female recorded
-summer_removal <- c(6,7,8,9)    #removal of summer months: numerical months to be removed from winter age at harvest data
-winter_removal <- c(1:6, 10:12) #removal of winter months: numerical months to be removed from summer age at harvest data
-area_selection <- c("Inner", "BB", "Tana") # Varanger sub-area to include in analyses (BB = Batsfjord and Berlevag areas)
-
-# start and end of placental scars and embryo sample periods (julian day)
-plac_start <- 180 #including
-plac_end   <- 80  #until, not including
-embr_start <- 100 #including
-embr_end   <- 140 #until, not including
+minYear <- 1997 # First year to consider
+maxYear <- 2024 # Last year to consider
+Tmax <- maxYear - minYear + 1 # Number of years
+area_selection <- "Advent-/Sassendalen" # Areas to consider in analyses
 
 ## Dataset names, versions, and directories
-carcass.dataset.name <- "v_redfox_carcass_examination_v3"
-carcass.dataset.version <- 3
+carcass.dataset.name <- "s_arcticfox_carcass_examination"
+carcass.dataset.version <- 1
 
-rodent.dataset.name <-"v_rodents_snaptrapping_abundance_regional_v5"
-rodent.dataset.version <- 5
+denSurvey.dataset.name <- "s_arcticfox_reproduction_svalbard"
+denSurvey.dataset.version <- 2
 
-genetics.datapath <- "Data/RedFox_genetics_immigrant_probabilities.txt"
+cmrr.dataset.name <- "s_arcticfox_capturerecapture"
+cmrr.dataset.version <- 1
 
-pups.datapath <- "Data/Rfox_early_litter_sizes.csv"
+reindeer.dataset.name <- "s_ungulates_carcasses_adventdalen_summer"
+reindeer.dataset.version <- 6
 
-meta.datafile <- "Data/RedFox_LiteratureData.csv"
+goose.dataset.name <- "s_geese_nest_nestfate_pinkfootedgoose"
+goose.dataset.version <- 1
 
-hoenig.datafile <- "Data/HoenigMod_Posteriors_fromTomPorteus.txt"
-
+seaIce.data.path <- "Data/Sea_ice_coverage_Svalbard_foxes_habitat_1997-2024/Areal_combined_1997-01-01_2024-06-19.csv"
 
 ## Credentials for accessing the COAT database
-
-# Stijn
-#shapefile.dir <- "C:\\Users\\sho189\\OneDrive - UiT Office 365\\PhD\\RedfoxIPM\\Fox areas shapefile\\tana rest"
-#COAT_key <- Sys.getenv("API_COAT_Stijn") # Stijn's API key for the COAT dataportal is saved as an environmental variable on the computer 
-
-# Chloe
-#shapefile.dir <- "C:/Users/chloe.nater/OneDrive - NINA/Documents/Projects/RedFox_IPM/Data/shapefiles"
-shapefile.dir <- "Data/shapefiles"
 COAT_key <- Sys.getenv("COAT_API")
 
 
-## "Switches" for running different model versions
-
-# Covariate toggles
-fitCov.mH <- FALSE # Fit covariates on mH (harvest effort)
-fitCov.mO <- TRUE # Fit covariates on mO (rodent abundance x reindeer carcasses)
-fitCov.Psi <- TRUE # Fit covariates on Psi (rodent abundance)
-fitCov.rho <- TRUE # Fit covariates on rho (rodent abundance)
-fitCov.immR <- TRUE # Fit covariates on immigration rate (rodent abundance) - only if immigration is estimated as a rate
-rCov.idx <- FALSE # Use discrete vs. continuous rodent covariate
-nLevels.rCov <- 2 # 2-level discrete rodent covariate
-#nLevels.rCov <- 3 # 3-level discrete rodent covariate (data not currently prepared)
-standSpec.rCov <- TRUE # standardize different rodent species before summing (offset catchability) v.s. simply sum all numbers
-reinCov.VarTana <- TRUE # Calculate the reindeer carcass data count covariate using Varanger (+Tana) municipalities as geographical area. FALSE is for whole of Eastern Finnmark
-
-# Random year effect toggles
-mO.varT <- TRUE
-
-# Age-at-harvest data toggles
-add.sumr.unaged <- FALSE # Add summer harvested individuals as un-aged individuals to the total harvested individuals in winter
-saAH.years <- c(2005:2012) # Years for which the summer age at harvest matrix should be constructed (e.g. years in which summer harvest was aged consistently)
-
-# Annual survival prior type toggles
-HoenigPrior <- FALSE # Use prior on natural mortality derived from Hoenig model
-#sPriorSource <- "Bristol" # Base survival prior on data from Bristol (not hunted)
-#sPriorSource <- "NSweden" # Base survival prior on data from North Sweden (lightly hunted)
-sPriorSource <- "metaAll" # Base survival prior on meta-analysis including all populations
-#sPriorSource <- "metaSub" # Base survival prior on meta-analysis including only not/lightly hunted populations
-
-# Immigration parameters toggle
-imm.asRate <- TRUE # Estimating immigration as a rate as opposed to numbers
-
-# Genetic immigration data toggles (details in documentation of wrangleData_gen function
-poolYrs.genData <- TRUE # Pool data across all years
-useData.gen <- TRUE # Use genetic data for estimation of immigration rate
-indLikelihood.genData <- FALSE # Apply an individual-level likelihood for genetic data
-threshold <- 0.05
-#pImm.type <- "original"
-pImm.type <- "rescaled"
-#pImm.type <- "LL-based"
-
-# Den survey prior and data toggles
-useData.pup <- TRUE
-useInfPrior.S0 <- FALSE
-
-## Changes to denning survival prior
-S0.mean.offset <- 0
-S0.sd.factor <- 1
+# Lognormal vs. truncated normal distribution for yearly # immigrants
+#logN_Imm <- TRUE
+logN_Imm <- FALSE
 
 
-## Toggles for LTRE analyses
+## Prior information
+maxPups <- 16 # Maximum number of pups per litter
+uLim.N <- 400 # Upper limit for age-specific initial population size
+uLim.Imm <- 400 # Upper limit for number of immigrants/year
+nrDens_unknown <- 4 # Expected number of unknown/unmonitored dens (defined by expert elicitation)
+
+
+## Model fitting output
+# Include the final study year in the filename and avoid overwriting full fits with test runs
+model.out.file <- paste0("ArcticFoxIPM_newSetup_COATData_t", maxYear,
+                         ifelse(testRun, "_testRun", ""), ".rds")
+
+## Specify covariate effects to visualize
+cov.names <- c(rep("RdCarcass", 4),
+               rep("SeaIceIsfj", 4),
+               "GooseRep",
+               rep("Year", 4))
+
+slope.names <- c("betaRC.mO", "betaRC.Psi", "betaRC.rho", "betaRC.m0",
+                 "betaSI.mO", "betaSI.Psi", "betaSI.rho", "betaSI.m0",
+                 "betaG.mO",
+                 "betaY.mO", "betaY.Psi", "betaY.rho", "betaY.m0")
+
+cov.labels <- c(RdCarcass = "Number of reindeer carcasses",
+                SeaIceIsfj = "Sea ice coverage",
+                GooseRep = "Goose nest success proportion",
+                Year = "Year")
+
+
+## Define credible interval for derivative results
+CI <- 0.95
+
+## Toggles for sensitivity/LTRE analyses
 HazardRates <- TRUE
 PopStructure <- TRUE
+Immigration <- "perCapita" # "perCapita", "absolute", "perRecruit"
+
+
+## Generate plotting directory if not available
+if(!dir.exists("Plots")){
+  dir.create("Plots")
+}
 
 
 #-------------------#
@@ -127,277 +110,368 @@ PopStructure <- TRUE
 #-------------------#
 
 ## Set target-specific options such as packages.
-tar_option_set(packages = c("tidyverse", "sf", "reshape2", "remotes", "ckanr", "purrr", "dplyr", "metafor", "ggplot2", "patchwork"),
+tar_option_set(packages = c("tidyverse", "nimble", "reshape2", "remotes", "ckanr",
+                            "purrr", "dplyr", "ggplot2", "patchwork", "coda"),
                format = "qs",
-               memory = "transient", 
-               garbage_collection = TRUE)
+               memory = "transient",
+               garbage_collection = TRUE,
+               seed = mySeed)
+
+
+## Download COAT data and return the path to the locally stored datafile
+downloadData_COAT_file <- function(COAT_key, COAT_module, COATdataset.name, COATdataset.version){
+  downloadData_COAT(COAT_key = COAT_key,
+                     COAT_module = COAT_module,
+                     COATdataset.name = COATdataset.name,
+                     COATdataset.version = COATdataset.version)
+  return(paste0("Data/COATdb_local/", COATdataset.name, "_v", COATdataset.version, ".rds"))
+}
 
 
 ## Define Targets List
 list(
-  # Download raw redfox carcass data from COAT database
+  # Download raw arctic fox carcass data from COAT database
   tar_target(
-    carcass.data.raw,
-    downloadData_COAT(COAT_key = COAT_key, 
-                      COATdataset.name = carcass.dataset.name,
-                      COATdataset.version = carcass.dataset.version)
-  ),
-  
-  # Reformat redfox carcass data
-  tar_target(
-    carcass.data,
-    reformatData_carcass(Amax = Amax,   
-                         summer_removal = summer_removal ,
-                         winter_removal = winter_removal ,
-                         area_selection = area_selection,
-                         plac_start = plac_start,
-                         plac_end = plac_end ,
-                         embr_start = embr_start ,
-                         embr_end = embr_end,
-                         carcass.dataset = carcass.data.raw,
-                         shapefile.dir = shapefile.dir,
-                         add.sumr.unaged = add.sumr.unaged, 
-                         saAH.years = saAH.years)
-  ),
-  
-  # Extract winter age-at-harvest matrix
-  tar_target(
-    wAaH.data,
-    wrangleData_AaH(AaH.datafile = carcass.data$WAaH.matrix, 
-                    Amax = Amax)
+    carcass.data.file,
+    downloadData_COAT_file(COAT_key = COAT_key,
+                           COAT_module = "arctic-fox-module",
+                           COATdataset.name = carcass.dataset.name,
+                           COATdataset.version = carcass.dataset.version),
+    format = "file"
   ),
 
-  # Extract summer age-at-harvest matrix
   tar_target(
-    sAaH.data,
-    wrangleData_AaH(AaH.datafile = carcass.data$SAaH.matrix, 
-                    Amax = Amax)
+    carcass.data.raw,
+    readRDS(carcass.data.file)
   ),
-  
+
+  # Reformat arctic fox carcass data
+  tar_target(
+    carcass.data,
+    reformatData_carcass(Amax = Amax,
+                         minYear = minYear,
+                         maxYear = maxYear,
+                         area_selection = area_selection,
+                         carcass.data.raw = carcass.data.raw)
+  ),
+
+  # Extract age-at-harvest data
+  tar_target(
+    AaH.data,
+    list(C = carcass.data$AaH.mat,
+         pLoc = carcass.data$pLoc,
+         pAgeSex = carcass.data$pAgeSex)
+  ),
+
   # Extract reproduction data
   tar_target(
     rep.data,
-    wrangleData_rep(P1.datafile = carcass.data$P1var, 
-                    P2.datafile = carcass.data$P2var,
-                    Amax = Amax, 
-                    minYear = minYear)
+    list(P1 = carcass.data$P1.data,
+         P2 = carcass.data$P2.data)
   ),
-  
-  # Load and format genetic data
+
+  # Download mark-recapture recovery data from COAT database
   tar_target(
-    gen.data,
-    wrangleData_gen(datapath = genetics.datapath,
-                    minYear, 
-                    onlyFemales = FALSE, 
-                    poolYrs.genData = poolYrs.genData, 
-                    threshold = threshold)
+    cmrr.data.file,
+    downloadData_COAT_file(COAT_key = COAT_key,
+                           COAT_module = "arctic-fox-module",
+                           COATdataset.name = cmrr.dataset.name,
+                           COATdataset.version = cmrr.dataset.version),
+    format = "file"
   ),
-  
-  # Load and format opportunistic pup observation data
+
   tar_target(
-    pup.data,
-    wrangleData_pup(datapath = pups.datapath,
-                    minYear = minYear)
+    cmrr.data.raw,
+    readRDS(cmrr.data.file)
   ),
-  
-  # Download and reformat data on hunting effort
+
+  # Reformat mark-recapture recovery data
   tar_target(
-    hunter.data,
-    reformatData_hunters(area_selection = area_selection,
-                         carcass.dataset = carcass.data.raw,
-                         shapefile.dir = shapefile.dir)
+    cmrr.data,
+    reformatData_cmrr(cmrr.data.raw = cmrr.data.raw,
+                       minYear = minYear, maxYear = maxYear,
+                       area_selection = area_selection)
   ),
-  
-  # Download raw rodent abundance data from COAT database
+
+  # Download den survey data from COAT database
   tar_target(
-    rodent.data.raw,
-    downloadData_COAT(COAT_key = COAT_key, 
-                      COATdataset.name = rodent.dataset.name,
-                      COATdataset.version = rodent.dataset.version)
+    denS.data.file,
+    downloadData_COAT_file(COAT_key = COAT_key,
+                           COAT_module = "arctic-fox-module",
+                           COATdataset.name = denSurvey.dataset.name,
+                           COATdataset.version = denSurvey.dataset.version),
+    format = "file"
   ),
-  
-  # Reformat rodent data
+
   tar_target(
-    rodent.data,
-    reformatData_rodent(rodent.dataset = rodent.data.raw,
-                        minYear = minYear)
+    denS.data.raw,
+    readRDS(denS.data.file)
   ),
-  
-  # Load and reformat reindeer data
+
+  # Reformat den survey data
+  tar_target(
+    denS.data,
+    wrangleData_denS(denS.data.raw = denS.data.raw,
+                     minYear = minYear,
+                     maxYear = maxYear)
+  ),
+
+  # Download raw reindeer carcass data from COAT database
+  tar_target(
+    reindeer.data.file,
+    downloadData_COAT_file(COAT_key = COAT_key,
+                           COAT_module = "ungulate-module",
+                           COATdataset.name = reindeer.dataset.name,
+                           COATdataset.version = reindeer.dataset.version),
+    format = "file"
+  ),
+
+  tar_target(
+    reindeer.data.raw,
+    readRDS(reindeer.data.file)
+  ),
+
+  # Reformat reindeer carcass data
   tar_target(
     reindeer.data,
-    reformatData_reindeer(minYear = minYear,
-                          Tmax = Tmax,
-                          reinCov.VarTana = reinCov.VarTana)
+    reformatData_reindeerCov(reindeer.data.raw = reindeer.data.raw)
   ),
-  
+
+  # Download raw goose reproduction data from COAT database
+  tar_target(
+    goose.data.file,
+    downloadData_COAT_file(COAT_key = COAT_key,
+                           COAT_module = "goose-module",
+                           COATdataset.name = goose.dataset.name,
+                           COATdataset.version = goose.dataset.version),
+    format = "file"
+  ),
+
+  tar_target(
+    goose.data.raw,
+    readRDS(goose.data.file)
+  ),
+
+  # Reformat goose reproduction data
+  tar_target(
+    goose.data,
+    reformatData_gooseCov(goose.data.raw = goose.data.raw)
+  ),
+
+  # Load and reformat sea ice data
+  tar_target(
+    seaIce.data.file,
+    seaIce.data.path,
+    format = "file"
+  ),
+
+  tar_target(
+    seaIce.data.raw,
+    readr::read_csv(seaIce.data.file)
+  ),
+
+  tar_target(
+    seaIce.data,
+    reformatData_seaIceCov(seaIce.data.raw = seaIce.data.raw)
+  ),
+
+  # Define hunting period covariate
+  tar_target(
+    HPeriod.data,
+    data.frame(Year = minYear:maxYear) %>%
+      dplyr::mutate(HPeriod = ifelse(Year < 2009, 0, 1))
+  ),
+
   # Collate conceptual year information
   tar_target(
     YearInfo,
     collate_yearInfo(minYear = minYear,
                      Tmax = Tmax)
   ),
-  
-  # Simulate and collate prior information on survival
+
+  # Collate prior information
   tar_target(
-    surv.priors,
-    collate_priorInfo(meta.datafile = meta.datafile,
-                      simulateSD = TRUE,
-                      hoenig.datafile = hoenig.datafile, 
-                      nsim = 30, 
-                      mu.t.max = 22.61062, 
-                      maxAge = maxAge_yrs)
+    info.priors,
+    list(maxPups = maxPups,
+         uLim.N = uLim.N,
+         uLim.Imm = uLim.Imm,
+         nrDens_unknown = nrDens_unknown)
   ),
-  
-  # Define type of prior to use in analyses
-  tar_target(
-    survPriorType,
-    definePriorType_AnnSurv(HoenigPrior = HoenigPrior, 
-                            sPriorSource = sPriorSource)
-  ),
-  
+
   # Write model code
   tar_target(
-    redfox.code,
-    writeCode_redfoxIPM(indLikelihood.genData = indLikelihood.genData)
+    arcticfox.code,
+    writeCode_arcticfoxIPM()
   ),
-  
+
   # Assemble model input data
   tar_target(
     input.data,
-    assemble_inputData(Amax = Amax, 
-                       Tmax = Tmax, 
+    assemble_inputData(Amax = Amax,
+                       Tmax = Tmax,
                        minYear = minYear,
-                       maxPups = 14,
-                       uLim.N = 800,
-                       uLim.Imm = 3000,
-                       nLevels.rCov = nLevels.rCov,
-                       standSpec.rCov = standSpec.rCov,
-                       poolYrs.genData = poolYrs.genData,
-                       pImm.type = pImm.type,
-                       wAaH.data = wAaH.data, 
-                       sAaH.data = sAaH.data,
-                       rep.data = rep.data, 
-                       gen.data = gen.data,
-                       pup.data = pup.data,
-                       rodent.data = rodent.data, 
+                       AaH.data = AaH.data,
+                       rep.data = rep.data,
+                       cmrr.data = cmrr.data,
+                       denS.data = denS.data,
                        reindeer.data = reindeer.data,
-                       hunter.data = hunter.data, 
-                       surv.priors = surv.priors,
-                       survPriorType = survPriorType)
+                       goose.data = goose.data,
+                       seaIce.data = seaIce.data,
+                       HPeriod.data = HPeriod.data,
+                       info.priors = info.priors,
+                       YearInfo = YearInfo,
+                       logN_Imm = logN_Imm,
+                       save = FALSE)
   ),
-  
+
+  # Save model input data as .rds
+  tar_target(
+    input.data.saveRDS,
+    {
+      saveRDS(input.data, file = "inputData_formatted.rds")
+      "inputData_formatted.rds"
+    },
+    format = "file"
+  ),
+
   # Set up model
   tar_target(
     model.setup,
-    setupModel(modelCode = redfox.code, 
-               nim.data = input.data$nim.data, 
-               nim.constants = input.data$nim.constants, 
-               minN1 = c(600, 50, 50, 50, 50), 
-               maxN1 = c(800, 400, 400, 400, 400), 
-               minImm = 50, 
-               maxImm = 600,
-               fitCov.mH = fitCov.mH, 
-               fitCov.mO = fitCov.mO,
-               fitCov.Psi = fitCov.Psi, 
-               fitCov.rho = fitCov.rho,
-               fitCov.immR = fitCov.immR,
-               rCov.idx = rCov.idx,
-               mO.varT = mO.varT,
-               HoenigPrior = HoenigPrior,
-               imm.asRate = imm.asRate,
+    setupModel(modelCode = arcticfox.code,
+               nim.data = input.data$IPM.data,
+               nim.constants = input.data$IPM.constants,
+               z_inits = cmrr.data$BinitsCH,
+               minN1 = c(100, 50, 50, 50, 50),
+               maxN1 = rep(uLim.N, Amax),
+               minImm = 25,
+               maxImm = 50,
                testRun = testRun,
-               initVals.seed = mySeed
-    )
-    
+               ipmRun = TRUE,
+               initVals.seed = mySeed)
   ),
-  
+
   # Run model
   tar_target(
     IPM.out,
     nimbleMCMC(code = model.setup$modelCode,
-               data = input.data$nim.data, 
-               constants = input.data$nim.constants,
-               inits = model.setup$initVals, 
+               data = input.data$IPM.data,
+               constants = input.data$IPM.constants,
+               inits = model.setup$initVals,
                monitors = model.setup$modelParams,
-               nchains = model.setup$mcmcParams$nchains, 
-               niter = model.setup$mcmcParams$niter, 
-               nburnin = model.setup$mcmcParams$nburn, 
-               thin = model.setup$mcmcParams$nthin, 
-               samplesAsCodaMCMC = TRUE, 
-               setSeed = 0)
+               nchains = model.setup$mcmcParams$nchains,
+               niter = model.setup$mcmcParams$niter,
+               nburnin = model.setup$mcmcParams$nburn,
+               thin = model.setup$mcmcParams$nthin,
+               samplesAsCodaMCMC = TRUE,
+               setSeed = rep(mySeed, model.setup$mcmcParams$nchains))
   ),
-  
+
   # Save model output as .rds
   tar_target(
     IPM.out.saveRDS,
-    saveRDS(IPM.out, file = "RedfoxIPM_ModelRun.rds"),
+    {
+      saveRDS(IPM.out, file = model.out.file)
+      model.out.file
+    },
     format = "file"
   ),
-  
-  # Write posterior summaries to file (for reporting)
+
+  # Plot MCMC traces
   tar_target(
-    postSum.files,
-    writePostSummaries(MCMC.samples = IPM.out,
-                       Amax = Amax,
-                       minYear = minYear),
+    tracePlots,
+    {
+      MCMCvis::MCMCtrace(IPM.out, pdf = TRUE, open_pdf = FALSE,
+                        filename = "MCMCtrace")
+      "MCMCtrace.pdf"
+    },
     format = "file"
   ),
-  
+
+  # Process posterior samples
+  tar_target(
+    post.data,
+    processPosteriorSamples(MCMC.samples = IPM.out,
+                             Amax = Amax,
+                             Tmax = Tmax,
+                             minYear = minYear)
+  ),
+
   # Plot basic IPM results
   tar_target(
     basePlots,
-    plotIPM_basicOutputs(MCMC.samples = IPM.out,
-                         nim.data = input.data$nim.data,
+    plotIPM_basicOutputs(post.data = post.data,
+                         nim.data = input.data$IPM.data,
+                         nim.constants = input.data$IPM.constants,
                          Amax = Amax, Tmax = Tmax, minYear = minYear),
     format = "file"
-    
   ),
-  
+
   # Plot vital rate - covariate relationships
   tar_target(
     covariatePlots,
     plotIPM_covariateEffects(MCMC.samples = IPM.out,
-                             rCov.idx = rCov.idx,
-                             rodentMIN = -1.75, rodentMAX = 4,
-                             reindeerMIN = -1.5, reindeerMAX = 1.5,
-                             AgeClass = 1),
+                             cov.names = cov.names,
+                             slope.names = slope.names,
+                             envCov.metadata = input.data$envCov.metadata,
+                             Amax = Amax,
+                             Tmax = Tmax,
+                             minYear = minYear,
+                             RepAgeClass = 2,
+                             addMean = FALSE,
+                             juv.only = "betaG.mO",
+                             cov.labels = cov.labels),
     format = "file"
-    
   ),
-  
+
+  # Plot age effects on reproductive parameters
+  tar_target(
+    agePlots,
+    plotIPM_ageEffects(MCMC.samples = IPM.out,
+                       nim.data = input.data$IPM.data,
+                       nim.constants = input.data$IPM.constants,
+                       Amax = Amax),
+    format = "file"
+  ),
+
   # Extract parameter samples for further analyses
   tar_target(
     paramSamples,
-    extractParamSamples(MCMC.samples = IPM.out,
-                        Amax = Amax, Tmax = Tmax)
+    extractParamSamples(sampleMat = post.data$sampleMat,
+                        Amax = Amax,
+                        Tmax = Tmax)
   ),
-  
+
   # Calculate sensitivities and elasticities
   tar_target(
     sensitivities,
     calculateSensitivities(paramSamples = paramSamples,
-                           Amax = Amax)
+                           Amax = Amax,
+                           CI = CI,
+                           Immigration = Immigration,
+                           HazardRates = HazardRates)
   ),
-  
+
   # Plot sensitivities and elasticities
   tar_target(
     sensitivityPlots,
     plotSensitivities(sensitivities = sensitivities,
-                      Amax = Amax),
+                      Amax = Amax,
+                      PopStructure = PopStructure,
+                      CI = CI),
     format = "file"
   ),
-  
+
   # Run random design transient LTRE analysis
   tar_target(
     randomLTRE,
-    runLTRE_randomDesign(paramSamples = paramSamples, 
-                         sensitivities = sensitivities, 
-                         Amax = Amax, Tmax = Tmax, 
-                         HazardRates = HazardRates, 
-                         PopStructure = PopStructure)
+    runLTRE_randomDesign(paramSamples = paramSamples,
+                         sensitivities = sensitivities,
+                         Amax = Amax, Tmax = Tmax,
+                         HazardRates = HazardRates,
+                         PopStructure = PopStructure,
+                         CI = CI, Immigration = Immigration)
   ),
-  
+
   # Plot results from random design transient LTRE
   tar_target(
     LTREPlots.random,
@@ -407,29 +481,131 @@ list(
                           PopStructure = PopStructure),
     format = "file"
   ),
-  
+
+  # Check approximation quality of random design LTRE
+  tar_target(
+    randomLTRE.check,
+    checkLTRE_randomDesign(LTRE_results = randomLTRE,
+                           paramSamples = paramSamples,
+                           Amax = Amax,
+                           Tmax = Tmax,
+                           CI = CI)
+  ),
+
+  # Summarize temporal variance and covariance contributions
+  tar_target(
+    varCont,
+    summarizeLTRE_variance(LTRE_results = randomLTRE,
+                           paramSamples = paramSamples,
+                           sensitivities = sensitivities,
+                           Amax = Amax,
+                           CI = CI,
+                           save = FALSE)
+  ),
+
+  # Save temporal variance and covariance contributions
+  tar_target(
+    varCont.file,
+    {
+      filename <- paste0("VarEst_VS_LTRECont", ifelse(Immigration == "perRecruit", "", paste0("_", Immigration)), ".csv")
+      write.csv(varCont, filename, row.names = FALSE)
+      filename
+    },
+    format = "file"
+  ),
+
   # Run fixed design transient LTRE analysis
   tar_target(
     fixedLTRE,
-    runLTRE_fixedDesign_allYears(paramSamples = paramSamples, 
-                                 Amax = Amax, Tmax = Tmax, 
-                                 HazardRates = HazardRates, 
-                                 PopStructure = PopStructure)
+    runLTRE_fixedDesign_allYears(paramSamples = paramSamples,
+                                 Amax = Amax, Tmax = Tmax,
+                                 HazardRates = HazardRates,
+                                 PopStructure = PopStructure,
+                                 CI = CI, Immigration = Immigration)
   ),
-  
+
   # Plot results from fixed design transient LTRE
   tar_target(
     LTREPlots.fixed,
-    plotLTRE_fixedDesign(LTRE_results = fixedLTRE, 
-                         Amax = Amax, Tmax = Tmax, minYear = minYear, 
-                         HazardRates = HazardRates, 
-                         PopStructure = PopStructure)
+    plotLTRE_fixedDesign(LTRE_results = fixedLTRE,
+                         Amax = Amax, Tmax = Tmax, minYear = minYear,
+                         HazardRates = HazardRates,
+                         PopStructure = PopStructure),
+    format = "file"
+  ),
+
+  # Check approximation quality of fixed design LTRE
+  tar_target(
+    fixedLTRE.check,
+    checkLTRE_fixedDesign(LTRE_results = fixedLTRE,
+                          paramSamples = paramSamples,
+                          Amax = Amax,
+                          Tmax = Tmax,
+                          minYear = minYear,
+                          CI = CI)
+  ),
+
+  # Decompose temporal variance in vital rates, and save results and plots
+  tar_target(
+    varDecomp.files,
+    {
+      calculateVarianceDecomposition(post.data = post.data,
+                                     nim.data = input.data$IPM.data,
+                                     Tmax = Tmax,
+                                     cov.names = c(cov.names, "HPeriod"),
+                                     slope.names = c(slope.names, "betaHP.mH"),
+                                     cov.labels = c(cov.labels[names(cov.labels) != "Year"],
+                                                    Year = "Time trend",
+                                                    HPeriod = "Hunting period"),
+                                     juv.only = "betaG.mO",
+                                     cov.offset = c(betaRC.mO = 1, betaSI.mO = 1),
+                                     time.offset = c(mO = -1, mH = -1),
+                                     CI = CI,
+                                     plot = TRUE,
+                                     save = TRUE)
+      c("VarianceDecomposition.rds",
+        "VarianceDecomposition_summary.csv",
+        "VarianceDecomposition_diagnostics.csv",
+        "Plots/VarianceDecomposition_Violins.pdf")
+    },
+    format = "file"
+  ),
+
+  tar_target(
+    varDecomp,
+    readRDS(varDecomp.files[1])
+  ),
+
+  # Calculate post-hoc parameter correlations, and save results and plots
+  tar_target(
+    paramCorr.files,
+    {
+      calculate_ParameterCorrelation(post.data = post.data,
+                                     Amax = Amax,
+                                     Tmax = Tmax,
+                                     RepAgeClass = 2,
+                                     CI = CI,
+                                     plot = TRUE,
+                                     save = TRUE)
+      c("ParameterCorrelations.rds",
+        "ParameterCorrelations_density.csv",
+        "ParameterCorrelations_VRcompensation.csv",
+        "Plots/ParamCorr_DensityDependence_Heatmap.pdf",
+        "Plots/ParamCorr_DensityDependence_Densities.pdf",
+        "Plots/ParamCorr_Compensation_Heatmap.pdf",
+        "Plots/ParamCorr_Compensation_Densities.pdf")
+    },
+    format = "file"
+  ),
+
+  tar_target(
+    paramCorr,
+    readRDS(paramCorr.files[1])
   )
 )
 
 # Test by running tar_manifest(fields = all_of("command")) and tar_visnetwork() in the console
 
 # Run workflow using tar_make() in the console
-# Check with tar_network() in the console
 
 # We can then use tar_read() and tar_load() to inspect and work with results
