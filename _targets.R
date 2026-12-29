@@ -24,8 +24,8 @@ sourceDir('R')
 mySeed <- 23
 
 ## Test run vs. full run
-testRun <- TRUE # Runs a test with only 50 MCMC iterations for model fitting
-#testRun <- FALSE # Runs the full MCMC (settings specified in setupModel())
+#testRun <- TRUE # Runs a test with only 50 MCMC iterations for model fitting
+testRun <- FALSE # Runs the full MCMC (settings specified in setupModel())
 
 ## General parameters
 Amax <- 5 # Number of age classes
@@ -130,6 +130,7 @@ downloadData_COAT_file <- function(COAT_key, COAT_module, COATdataset.name, COAT
 
 ## Define Targets List
 list(
+  
   # Download raw arctic fox carcass data from COAT database
   tar_target(
     carcass.data.file,
@@ -402,7 +403,9 @@ list(
     plotIPM_basicOutputs(post.data = post.data,
                          nim.data = input.data$IPM.data,
                          nim.constants = input.data$IPM.constants,
-                         Amax = Amax, Tmax = Tmax, minYear = minYear),
+                         Amax = Amax, 
+                         Tmax = Tmax, 
+                         minYear = minYear),
     format = "file"
   ),
 
