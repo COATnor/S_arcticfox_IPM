@@ -288,7 +288,8 @@ plotIPM_basicOutputs <- function(post.data, nim.data, nim.constants,
                 "Plots/ParamTime_PopSize.pdf",
                 "Plots/ParamTime_PopStructure.pdf",
                 "Plots/ParamTime_RecruitsVSImmigrants.pdf",
-                "Plots/ParamTime_VitalRates.pdf")
+                "Plots/ParamTime_Survival&Mortality.pdf",
+                "Plots/ParamTime_Reproduction&Immigration.pdf")
   
   return(plotList)
 }
