@@ -465,6 +465,19 @@ plotIPM_ageEffects(MCMC.samples = IPM.out,
                    nim.constants = input.data$IPM.constants,
                    Amax = Amax)
 
+## Decompose temporal variance in vital rates
+varDecomp <- calculateVarianceDecomposition(post.data = post.data,
+                                            nim.data = input.data$IPM.data,
+                                            Tmax = Tmax,
+                                            cov.names = c(cov.names, "HPeriod"),
+                                            slope.names = c(slope.names, "betaHP.mH"),
+                                            cov.labels = c(cov.labels[names(cov.labels) != "Year"],
+                                            Year = "Time trend", 
+                                            HPeriod = "Hunting period"),
+                                            juv.only = "betaG.mO",
+                                            cov.offset = c(betaRC.mO = 1, betaSI.mO = 1),
+                                            time.offset = c(mO = -1, mH = -1),
+                                            CI = 0.95, plot = TRUE, save = TRUE)
 
 #########################
 # 7) FOLLOW-UP ANALYSES #
