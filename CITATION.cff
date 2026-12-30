@@ -1,0 +1,75 @@
+cff-version: 1.2.0
+message: >-
+  If you use this software, please cite the corresponding version of the
+  software and the associated scientific publications, as appropriate.
+title: "S_arcticfox_IPM: An integrated population modelling workflow for arctic foxes in Svalbard"
+type: software
+authors:
+  - family-names: Nater
+    given-names: Chloé R.
+    affiliation: Norwegian Institute for Nature Research (NINA)
+    email: chloe.nater@nina.no
+    orcid: "https://orcid.org/0000-0002-7975-0108"
+version: "2.0"
+license: GPL-3.0
+repository-code: "https://github.com/COATnor/S_arcticfox_IPM"
+abstract: >-
+  A reproducible, function-based R workflow for Bayesian integrated population
+  modelling of arctic foxes (Vulpes lagopus) in Svalbard, Norway. The workflow
+  encompasses data acquisition and preparation, model fitting in NIMBLE,
+  posterior processing and visualization, transient life table response
+  experiments, variance decomposition of vital rates, and post-hoc analyses
+  of potential density dependence and compensatory mechanisms. Version 2.0
+  revises and extends the workflow originally published by Nater et al. (2021).
+keywords:
+  - Arctic fox
+  - Vulpes lagopus
+  - Integrated population model
+  - Data integration
+  - Population dynamics
+  - Demography
+  - Transient life table response experiment
+  - Bayesian inference
+  - Svalbard
+  - COAT
+references:
+  - type: article
+    title: "Contributions from terrestrial and marine resources stabilize predator populations in a rapidly changing climate"
+    authors:
+      - family-names: Nater
+        given-names: Chloé R.
+      - family-names: Eide
+        given-names: Nina E.
+      - family-names: Pedersen
+        given-names: Åshild Ø.
+      - family-names: Yoccoz
+        given-names: Nigel G.
+      - family-names: Fuglei
+        given-names: Eva
+    journal: Ecosphere
+    year: 2021
+    volume: 12
+    issue: 6
+    doi: "10.1002/ecs2.3546"
+  - type: article
+    title: "An integrated population modeling workflow for supporting mesopredator management"
+    authors:
+      - family-names: Nater
+        given-names: Chloé R.
+      - family-names: Hofhuis
+        given-names: Stijn P.
+      - family-names: Grainger
+        given-names: Matthew
+      - family-names: Flagstad
+        given-names: Øystein
+      - family-names: Ims
+        given-names: Rolf A.
+      - family-names: Killengreen
+        given-names: Siw
+      - family-names: Ehrich
+        given-names: Dorothee
+    journal: Ecological Applications
+    year: 2026
+    volume: 36
+    issue: 3
+    doi: "10.1002/eap.70153"
