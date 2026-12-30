@@ -11,6 +11,8 @@ authors:
     email: chloe.nater@nina.no
     orcid: "https://orcid.org/0000-0002-7975-0108"
 version: "2.0"
+date-released: 2026-12-30
+doi: "10.5281/zenodo.25789078"
 license: GPL-3.0
 repository-code: "https://github.com/COATnor/S_arcticfox_IPM"
 abstract: >-

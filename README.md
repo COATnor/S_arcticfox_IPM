@@ -1,6 +1,7 @@
 # S_arcticfox_IPM: an reproducible workflow for modelling population dynamics of arctic foxes in Svalbard
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![GitHub release](https://img.shields.io/github/v/release/COATnor/S_arcticfox_IPM)](https://github.com/COATnor/S_arcticfox_IPM/releases/latest)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25789077.svg)](https://doi.org/10.5281/zenodo.25789077)
 
 ## What is in this repository?
 
