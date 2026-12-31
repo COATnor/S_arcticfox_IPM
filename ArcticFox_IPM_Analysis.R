@@ -377,9 +377,9 @@ compareModels(Amax = Amax,
               minYear = minYear, 
               post.filepaths = c("ArcticFoxIPM_newSetup_COATData_t2024.rds",
                                  "ArcticFoxIPM_newSetup_COATData_t2024_poisImm.rds"), 
-              model.names = c("Round",
-                              "Poisson"), 
-              plotFolder = "Plots/Comp_ImmPois")
+              model.names = c("Original",
+                              "Reparameterized"), 
+              plotFolder = "Plots/Comp_ImmParam")
 
 
 ## Zero-truncated Poisson distribution for litter size (P1)
@@ -391,6 +391,18 @@ compareModels(Amax = Amax,
               model.names = c("Original",
                               "0-truncated (option B)"), 
               plotFolder = "Plots/Comp_rhoLikelihood")
+
+## Re-parameterization of immigration (truncated Normal)
+compareModels(Amax = Amax, 
+              Tmax = Tmax, 
+              minYear = minYear, 
+              post.filepaths = c("ArcticFoxIPM_newSetup_COATData_t2024_poisImm_rhoFixB.rds",
+                                 "ArcticFoxIPM_Imm_tNorm.rds"), 
+              model.names = c("Round",
+                              "Poisson"), 
+              model.versions = c("ztp", "ztp"),
+              imm.versions = c("truncnormal_legacy", "standardized"),
+              plotFolder = "Plots/Comp_ImmPois")
 
 
 ###########################################

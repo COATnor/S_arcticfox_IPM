@@ -18,6 +18,11 @@
 #' (original 2021 IPM), "new" (updated IPM before correcting the litter size
 #' likelihood), or "ztp" (updated IPM with zero-truncated Poisson likelihood
 #' and log(rho - 1) predictor, default).
+#' @param imm.versions character vector identifying the immigration
+#' parameterization of each model: "standardized" (default for current fits),
+#' "truncnormal_legacy", "lognormal_legacy", or "normal_legacy"
+#' (default for model.versions = "old"). Specify explicitly for earlier
+#' updated IPM fits, including ZTP fits made before immigration standardization.
 #' @param plotFolder character string containing the path to the folder in which
 #' to store comparison plots.  
 #' @param returnSumData logical. If TRUE, returns a data frame containing 
@@ -28,10 +33,15 @@
 #' scale for each model version. Litter size coefficients and residual SDs
 #' are retained on their fitted predictor scale and plotted in separate panels
 #' when comparing models with different litter size link functions.
+#' Immigration parameters are standardized by posterior draw using
+#' standardizeImmigrationParameters(), independently of model.versions.
+#' The original untruncated Normal model retains its natural-scale parameters;
+#' these pertain to a distribution that can produce negative intensities.
 #'
 #' @return a dataframe of posterior summaries from all compared models, provided
 #' that returnSumData is set to TRUE. The rho.scale column identifies the scale
-#' of the litter size effects and residual SD.
+#' of the litter size effects and residual SD. The imm.version column identifies
+#' the input immigration parameterization.
 #' @export
 #'
 #' @examples
@@ -40,7 +50,8 @@ compareModels <- function(Amax, Tmax, minYear, maxYear, logN = FALSE,
                           post.filepaths, post.list, 
                           model.names,
                           plotFolder, returnSumData = FALSE,
-                          model.versions = rep("ztp", length(model.names))){
+                          model.versions = rep("ztp", length(model.names)),
+                          imm.versions = ifelse(model.versions == "old", "normal_legacy", "standardized")){
   
   ## Check models are specified correctly
   if((missing(post.filepaths) & missing(post.list)) |
@@ -60,6 +71,16 @@ compareModels <- function(Amax, Tmax, minYear, maxYear, logN = FALSE,
   if(length(model.versions) != nModels | !all(model.versions %in% c("old", "new", "ztp"))){
     stop("model.versions must contain one 'old', 'new', or 'ztp' value per model.")
   }
+  
+  ## Identify immigration parameterization
+  if(missing(imm.versions) && any(model.versions == "new")){
+    stop("Specify imm.versions explicitly for earlier updated IPM fits.")
+  }
+  if(length(imm.versions) != nModels | !all(imm.versions %in% c("standardized", "truncnormal_legacy",
+                                                              "lognormal_legacy", "normal_legacy"))){
+    stop("Specify one supported imm.versions value per model.")
+  }
+  imm.versions <- setNames(imm.versions, model.names)
   
   ## Identify scale of litter size predictor
   if(anyDuplicated(model.names)){
@@ -120,6 +141,10 @@ compareModels <- function(Amax, Tmax, minYear, maxYear, logN = FALSE,
       }
     }
     
+    # Standardize immigration distribution parameters
+    samples <- standardizeParams_Imm(MCMC.samples = samples,
+                                     imm.version = imm.versions[i])
+    
     # Change format and add to list
     model.data <- reshape2::melt(samples)
     colnames(model.data) <- c("Sample", "Parameter", "Value")
@@ -161,7 +186,8 @@ compareModels <- function(Amax, Tmax, minYear, maxYear, logN = FALSE,
   sum.data <- sum.data %>%
     dplyr::left_join(idx.data, by = "Parameter") %>%
     dplyr::mutate(rho.scale = ifelse(ParamName %in% c("a.eff1", "sigma.rho", "epsilon.rho") |
-                                      grepl("^beta.*\\.rho$", ParamName), unname(rho.scales[as.character(Model)]), NA_character_))
+                                      grepl("^beta.*\\.rho$", ParamName), unname(rho.scales[as.character(Model)]), NA_character_),
+                  imm.version = unname(imm.versions[as.character(Model)]))
   
   ## Set parameter groups for plotting posterior density overlaps
   plot.params <- list(
