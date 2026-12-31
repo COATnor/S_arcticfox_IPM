@@ -7,6 +7,9 @@
 
 writeCode_arcticfoxIMs <- function(){
   
+  ## Check that the NIMBLE helper function is loaded
+  stopifnot(is.function(calculateLambdaRho))
+  
   arcticfox.code <- nimbleCode({
     
     
@@ -15,9 +18,9 @@ writeCode_arcticfoxIMs <- function(){
     ###############################
     
     ### Parameters:
-    # rho = expected number of placental scars (fetuses)
-    # a.eff1 = log-linear age effect on rho
-    # a.eff2 = log-quadratic age effect on rho
+    # rho = expected number of placental scars (fetuses) conditional on breeding
+    # lambda.rho = rate of the underlying untruncated Poisson distribution
+    # a.eff1 = log-linear age effect on rho - 1
     
     # Psi = pregnancy rate
     # par.a = pregnancy rate of old females
@@ -26,7 +29,7 @@ writeCode_arcticfoxIMs <- function(){
     # betaRC.Psi = effect of reindeer carcass availability on pregnancy rate
     
     ## Data:
-    # P1 = individual placental scar counts
+    # P1 = individual placental scar counts (positive counts only)
     # P1_age = individual ages associated with P1
     
     # P2 = individual presence/absence of placental scars
@@ -36,7 +39,7 @@ writeCode_arcticfoxIMs <- function(){
     ### Likelihood (litter size)
     
     for(x in 1:X1){
-      P1[x] ~ dpois(rho[P1_age[x], P1_year[x]])
+      P1[x] ~ T(dpois(lambda.rho[P1_age[x], P1_year[x]]), 1, )
     }
     
     ### Likelihood (pregnancy rate)
@@ -172,10 +175,14 @@ writeCode_arcticfoxIMs <- function(){
     
     for(t in 1:Tmax){
       
-      log(rho[1:Amax, t]) <- log(mean.rho) + a.eff1*(1:Amax) + betaY.rho*(t-12) + betaSI.rho*SeaIceIsfj[t] + betaRC.rho*RdCarcass[t] + epsilon.rho[t]
+      log(rho.excess[1:Amax, t]) <- log(mean.rho-1) + a.eff1*(1:Amax) + betaY.rho*(t-12) + betaSI.rho*SeaIceIsfj[t] + betaRC.rho*RdCarcass[t] + epsilon.rho[t]
+      rho[1:Amax, t] <- 1 + rho.excess[1:Amax, t]
+      for(a in 1:Amax){
+        lambda.rho[a, t] <- calculateLambdaRho(rho.excess[a, t])
+      }
     }
     
-    mean.rho ~ dunif(0, maxPups)
+    mean.rho ~ dunif(1, maxPups)
     a.eff1 ~ dnorm(0, 1)
     
     betaSI.rho ~ dunif(-5, 5)
