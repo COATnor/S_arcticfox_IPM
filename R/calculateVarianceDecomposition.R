@@ -21,9 +21,11 @@
 #' @param param.labels named character vector of vital rate labels (optional).
 #'
 #' @details For each posterior draw, temporal variation is decomposed on the
-#' scale of the linear predictor (e.g. log hazard rates, log mean fetus number,
-#' or logit of the underlying pregnancy component eta). Intercepts and additive,
-#' time-constant age effects do not contribute to temporal variance. For each
+#' scale of the linear predictor (e.g. log hazard rates, log(rho - 1) for
+#' conditional litter size, or logit of the underlying pregnancy component eta).
+#' For earlier model fits, the litter size predictor is log(rho). Absolute
+#' variance contributions are on the respective predictor scale. Intercepts and
+#' additive, time-constant age effects do not contribute to temporal variance. For each
 #' fitted covariate, the temporal variance of the product of the slope and
 #' covariate is calculated, using posterior draws of imputed covariate values.
 #' Unexplained annual variation is represented by the squared residual SD

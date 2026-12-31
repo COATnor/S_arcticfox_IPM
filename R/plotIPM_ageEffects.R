@@ -7,6 +7,8 @@
 #' @param CI numeric. Width of the credible interval (default = 0.95).
 #' @param plotData logical. If TRUE (default), also plots raw data and empirical
 #' means per age class.
+#' @param rho.shift numeric. Shift in the litter size link function: 1 for
+#' log(rho - 1) (default), 0 for log(rho) in earlier model fits.
 #'
 #' @return character vector of plot names. The plots themselves are saved
 #' as pdf's in the subfolder "Plots".
@@ -15,9 +17,12 @@
 #' @examples
 
 plotIPM_ageEffects <- function(MCMC.samples, nim.data, nim.constants,
-                               Amax, CI = 0.95, plotData = TRUE){
+                               Amax, CI = 0.95, plotData = TRUE, rho.shift = 1){
   
   ## Check input arguments
+  if(length(rho.shift) != 1 || !is.numeric(rho.shift) || !(rho.shift %in% c(0, 1))){
+    stop("rho.shift must be 0 (log(rho)) or 1 (log(rho - 1)).")
+  }
   if(length(CI) != 1 || !is.finite(CI) || CI <= 0 || CI >= 1){
     stop("CI must be between 0 and 1.")
   }
@@ -48,7 +53,7 @@ plotIPM_ageEffects <- function(MCMC.samples, nim.data, nim.constants,
     Psi.pred <- out.mat[, "par.a"]*plogis(out.mat[, "par.b"]*(out.mat[, "par.c"] - ageC[a]))
     
     # Fetus number
-    rho.pred <- exp(log(out.mat[, "mean.rho"]) + out.mat[, "a.eff1"]*ageC[a])
+    rho.pred <- rho.shift + exp(log(out.mat[, "mean.rho"]-rho.shift) + out.mat[, "a.eff1"]*ageC[a])
     
     # Assemble in temporary data frame
     data.temp <- rbind(quantile(Psi.pred, probs = probs),

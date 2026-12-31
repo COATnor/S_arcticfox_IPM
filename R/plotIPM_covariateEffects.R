@@ -26,6 +26,8 @@
 #' environmental covariates in a combined figure.
 #' @param MortAgeClass integer. Age class for mortality predictions in the
 #' combined figure (0 = juvenile, default; 1 = adult).
+#' @param rho.shift numeric. Shift in the litter size link function: 1 for
+#' log(rho - 1) (default), 0 for log(rho) in earlier model fits.
 #'
 #' @return character vector of plot names. The plots themselves are saved
 #' as pdf's in the subfolder "Plots".
@@ -38,9 +40,12 @@ plotIPM_covariateEffects <- function(MCMC.samples, cov.names, slope.names,
                                     RepAgeClass = 2, cov.range = c(-2.5, 2.5),
                                     cov.ranges = NULL, addMean = FALSE,
                                     juv.only = NULL, cov.labels = NULL, time.ref = 12,
-                                    CI = 0.95, combine = TRUE, MortAgeClass = 0){
+                                    CI = 0.95, combine = TRUE, MortAgeClass = 0, rho.shift = 1){
   
   ## Check input arguments
+  if(length(rho.shift) != 1 || !is.numeric(rho.shift) || !(rho.shift %in% c(0, 1))){
+    stop("rho.shift must be 0 (log(rho)) or 1 (log(rho - 1)).")
+  }
   if(length(cov.names) != length(slope.names) | length(slope.names) == 0){
     stop("cov.names and slope.names must have the same non-zero length.")
   }
@@ -164,7 +169,7 @@ plotIPM_covariateEffects <- function(MCMC.samples, cov.names, slope.names,
         
         # Fetus number
         if(param.name == "rho"){
-          pred <- exp(log(out.mat[, "mean.rho"]) + out.mat[, "a.eff1"]*(a+1) +
+          pred <- rho.shift + exp(log(out.mat[, "mean.rho"]-rho.shift) + out.mat[, "a.eff1"]*(a+1) +
                         beta*cov[x])
         }
         

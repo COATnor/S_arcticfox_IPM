@@ -14,16 +14,24 @@
 #' in mcmc.list format. Can be procided instead of post.filepaths. 
 #' @param model.names character vector with user-defined names for models to 
 #' compare. 
-#' @param model.versions character vector indicating whether each model uses the
-#' old or new NIMBLE code ("old" or "new"). Defaults to "new".
+#' @param model.versions character vector indicating the model version: "old"
+#' (original 2021 IPM), "new" (updated IPM before correcting the litter size
+#' likelihood), or "ztp" (updated IPM with zero-truncated Poisson likelihood
+#' and log(rho - 1) predictor, default).
 #' @param plotFolder character string containing the path to the folder in which
 #' to store comparison plots.  
 #' @param returnSumData logical. If TRUE, returns a data frame containing 
 #' posterior samples for all compared model as an object into the R workspace. 
 #' If FALSE (default), no data is returned.
 #'
-#' @return a dataframe of posterior samples from all compared models, provided
-#' thata returnSumData is set to TRUE. 
+#' @details Litter size at reference conditions is calculated on the natural
+#' scale for each model version. Litter size coefficients and residual SDs
+#' are retained on their fitted predictor scale and plotted in separate panels
+#' when comparing models with different litter size link functions.
+#'
+#' @return a dataframe of posterior summaries from all compared models, provided
+#' that returnSumData is set to TRUE. The rho.scale column identifies the scale
+#' of the litter size effects and residual SD.
 #' @export
 #'
 #' @examples
@@ -32,7 +40,7 @@ compareModels <- function(Amax, Tmax, minYear, maxYear, logN = FALSE,
                           post.filepaths, post.list, 
                           model.names,
                           plotFolder, returnSumData = FALSE,
-                          model.versions = rep("new", length(model.names))){
+                          model.versions = rep("ztp", length(model.names))){
   
   ## Check models are specified correctly
   if((missing(post.filepaths) & missing(post.list)) |
@@ -49,9 +57,16 @@ compareModels <- function(Amax, Tmax, minYear, maxYear, logN = FALSE,
   ## Count number of models
   nModels <- length(model.names)
   
-  if(length(model.versions) != nModels | !all(model.versions %in% c("old", "new"))){
-    stop("model.versions must contain one 'old' or 'new' value per model.")
+  if(length(model.versions) != nModels | !all(model.versions %in% c("old", "new", "ztp"))){
+    stop("model.versions must contain one 'old', 'new', or 'ztp' value per model.")
   }
+  
+  ## Identify scale of litter size predictor
+  if(anyDuplicated(model.names)){
+    stop("Model names must be unique.")
+  }
+  rho.shift <- ifelse(model.versions == "ztp", 1, 0)
+  rho.scales <- setNames(ifelse(rho.shift == 1, "log(rho - 1)", "log(rho)"), model.names)
   
   ## Set maxYear if not provided
   if(missing(maxYear)){
@@ -87,6 +102,20 @@ compareModels <- function(Amax, Tmax, minYear, maxYear, logN = FALSE,
             samples <- cbind(samples, new.samples)
           }
           samples <- samples[, -old.cols, drop = FALSE]
+        }
+      }
+    }
+    
+    # Calculate age-specific litter size at reference conditions
+    if(all(c("mean.rho", "a.eff1") %in% colnames(samples))){
+      for(a in 2:Amax){
+        param.name <- paste0("Mu.rho[", a, "]")
+        Mu.rho <- rho.shift[i] + exp(log(samples[, "mean.rho"]-rho.shift[i]) + samples[, "a.eff1"]*a)
+        if(param.name %in% colnames(samples)){
+          samples[, param.name] <- Mu.rho
+        }else{
+          samples <- cbind(samples, Mu.rho)
+          colnames(samples)[ncol(samples)] <- param.name
         }
       }
     }
@@ -130,7 +159,9 @@ compareModels <- function(Amax, Tmax, minYear, maxYear, logN = FALSE,
   
   
   sum.data <- sum.data %>%
-    dplyr::left_join(idx.data, by = "Parameter")
+    dplyr::left_join(idx.data, by = "Parameter") %>%
+    dplyr::mutate(rho.scale = ifelse(ParamName %in% c("a.eff1", "sigma.rho", "epsilon.rho") |
+                                      grepl("^beta.*\\.rho$", ParamName), unname(rho.scales[as.character(Model)]), NA_character_))
   
   ## Set parameter groups for plotting posterior density overlaps
   plot.params <- list(
@@ -200,8 +231,19 @@ compareModels <- function(Amax, Tmax, minYear, maxYear, logN = FALSE,
   pdf(paste0(plotFolder, "/PosteriorDensities.pdf"), width = 9, height = 6)
   for(x in 1:length(plot.params)){
     
+    # Distinguish litter size effects fitted on different predictor scales
+    plot.data <- subset(post.data, Parameter %in% plot.params[[x]])
+    if(length(unique(rho.shift)) > 1){
+      plot.data$Parameter <- as.character(plot.data$Parameter)
+      idx <- which(plot.data$Parameter %in% c("a.eff1", "sigma.rho") |
+                     grepl("^beta.*\\.rho$", plot.data$Parameter))
+      if(length(idx) > 0){
+        plot.data$Parameter[idx] <- paste0(plot.data$Parameter[idx], "\n", rho.scales[as.character(plot.data$Model[idx])])
+      }
+    }
+    
     print(
-      ggplot(subset(post.data, Parameter %in% plot.params[[x]]), aes(x = Value, color = Model, fill = Model)) + 
+      ggplot(plot.data, aes(x = Value, color = Model, fill = Model)) + 
         geom_density(alpha = 1/nModels) + 
         facet_wrap(~Parameter, scales = "free") + 
         #scale_fill_viridis_d() + scale_color_viridis_d() + 

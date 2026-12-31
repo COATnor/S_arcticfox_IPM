@@ -5,6 +5,8 @@
 #' @param Tmax integer. Number of years in the analysis.
 #' @param minYear integer. First year in the analysis. 
 #'
+#' @param rho.shift numeric. Shift in the litter size link function: 1 for
+#' log(rho - 1) (default), 0 for log(rho) in earlier model fits.
 #' @returns
 #' @export
 #'
@@ -12,7 +14,12 @@
 #' 
 processPosteriorSamples <- function(MCMC.samples, 
                                     Amax = Amax, Tmax = Tmax, 
-                                    minYear = minYear){
+                                    minYear = minYear, rho.shift = 1){
+  
+  ## Check input argument
+  if(length(rho.shift) != 1 || !is.numeric(rho.shift) || !(rho.shift %in% c(0, 1))){
+    stop("rho.shift must be 0 (log(rho)) or 1 (log(rho - 1)).")
+  }
   
   ## Convert samples to matrix
   out.mat <- as.matrix(MCMC.samples)
@@ -114,10 +121,10 @@ processPosteriorSamples <- function(MCMC.samples,
       `Mu.Psi[5]` = par.a*plogis(par.b*(par.c - 5)),
       
       # Calculate average litter sizes
-      `Mu.rho[2]` = exp(log(mean.rho) + a.eff1*(2)),
-      `Mu.rho[3]` = exp(log(mean.rho) + a.eff1*(3)),
-      `Mu.rho[4]` = exp(log(mean.rho) + a.eff1*(4)),
-      `Mu.rho[5]` = exp(log(mean.rho) + a.eff1*(5)),
+      `Mu.rho[2]` = rho.shift + exp(log(mean.rho-rho.shift) + a.eff1*(2)),
+      `Mu.rho[3]` = rho.shift + exp(log(mean.rho-rho.shift) + a.eff1*(3)),
+      `Mu.rho[4]` = rho.shift + exp(log(mean.rho-rho.shift) + a.eff1*(4)),
+      `Mu.rho[5]` = rho.shift + exp(log(mean.rho-rho.shift) + a.eff1*(5)),
       
       # Add sample ID          
       SampleID = 1:nrow(as.matrix(MCMC.samples))) %>%
