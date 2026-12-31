@@ -361,7 +361,7 @@ IPM.out <- nimbleMCMC(code = model.setup$modelCode,
 Sys.time() - t1
 
 
-saveRDS(IPM.out, file = "ArcticFoxIPM_newSetup_COATData_t2024_poisImm.rds") 
+saveRDS(IPM.out, file = "ArcticFoxIPM_newSetup_COATData_t2024_poisImm_rhoFixB.rds") 
 #saveRDS(IPM.out, file = "ArcticFoxIMs2_newSetup_COATData_t2024.rds") 
 
 MCMCvis::MCMCtrace(IPM.out)
@@ -371,18 +371,26 @@ MCMCvis::MCMCtrace(IPM.out)
 # 5) MODEL COMPARISONS #
 ########################
 
-## Updated model & data (COAT database)
+## Re-addition of Poisson layer for immigration
 compareModels(Amax = Amax, 
               Tmax = Tmax, 
               minYear = minYear, 
-              post.filepaths = c("Results_Original/AF_IPM.rds",
-                                 "ArcticFoxIPM_newSetup_ImmT_tNormal2.rds",
-                                 "ArcticFoxIPM_newSetup_COATData_t2024.rds"), 
-              model.names = c("Original fit",
-                              "Revised model & original data",
-                              "Revised model & updated data"), 
-              model.versions = c("old", "new", "new"),
-              plotFolder = "Plots/Comp_Revision")
+              post.filepaths = c("ArcticFoxIPM_newSetup_COATData_t2024.rds",
+                                 "ArcticFoxIPM_newSetup_COATData_t2024_poisImm.rds"), 
+              model.names = c("Round",
+                              "Poisson"), 
+              plotFolder = "Plots/Comp_ImmPois")
+
+
+## Zero-truncated Poisson distribution for litter size (P1)
+compareModels(Amax = Amax, 
+              Tmax = Tmax, 
+              minYear = minYear, 
+              post.filepaths = c("ArcticFoxIPM_newSetup_COATData_t2024_poisImm.rds",
+                                 "ArcticFoxIPM_newSetup_COATData_t2024_poisImm_rhoFixB.rds"), 
+              model.names = c("Original",
+                              "0-truncated (option B)"), 
+              plotFolder = "Plots/Comp_rhoLikelihood")
 
 
 ###########################################

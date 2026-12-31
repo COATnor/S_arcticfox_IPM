@@ -88,3 +88,17 @@ compareModels(Amax = Amax,
                               "Independent",
                               "Integrated"), 
               plotFolder = "Plots/Comp_DataCOAT2024_IndepVSIntegr")
+
+## Updated model & data (COAT database)
+compareModels(Amax = Amax, 
+              Tmax = Tmax, 
+              minYear = minYear, 
+              post.filepaths = c("Results_Original/AF_IPM.rds",
+                                 "ArcticFoxIPM_newSetup_ImmT_tNormal2.rds",
+                                 "ArcticFoxIPM_newSetup_COATData_t2024.rds"), 
+              model.names = c("Original fit",
+                              "Revised model & original data",
+                              "Revised model & updated data"), 
+              model.versions = c("old", "new", "new"),
+              plotFolder = "Plots/Comp_Revision")
+

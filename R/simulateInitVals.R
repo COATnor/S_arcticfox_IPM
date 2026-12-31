@@ -142,7 +142,7 @@ simulateInitVals <- function(nim.data, nim.constants, z_inits,
     eta[1:Amax, t] <- plogis(par.b*(par.c - (1:Amax)) + betaY.Psi*(t-12) + betaRC.Psi*RdCarcass[t] +  betaSI.Psi*SeaIceIsfj[t] + epsilon.Psi[t])
     
     ## Placental scars
-    rho[1:Amax, t] <- exp(log(mean.rho) + a.eff1*(1:Amax) + betaY.rho*(t-12) + betaSI.rho*SeaIceIsfj[t] + betaRC.rho*RdCarcass[t] + epsilon.rho[t])
+    rho[1:Amax, t] <- 1 + exp(log(mean.rho-1) + a.eff1*(1:Amax) + betaY.rho*(t-12) + betaSI.rho*SeaIceIsfj[t] + betaRC.rho*RdCarcass[t] + epsilon.rho[t])
     
     ## Early mortality
     m0t[t] <- exp(log(-log(Mu.S0)) + betaY.m0*(t-12) + betaRC.m0*RdCarcass[t] + betaSI.m0*SeaIceIsfj[t] + epsilon.m0[t])
