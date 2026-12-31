@@ -312,7 +312,8 @@ writeCode_arcticfoxIPM <- function(){
     
     ## Immigration
     
-    # Lognormal prior for immigrant numbers
+    # avgImm = expected annual immigration intensity
+    # sigma.Imm = temporal SD of annual immigration intensity
     Imm[1] <- 0
     
     for(t in 2:Tmax){
@@ -321,20 +322,30 @@ writeCode_arcticfoxIPM <- function(){
       #Imm[t] <- round(ImmT[t])
       
       if(logN_Imm){
-        ImmT[t] ~ dlnorm(meanlog = log(avgImm), sdlog = sigma.Imm) 
+        ImmT[t] ~ dlnorm(meanlog = meanlog.Imm, sdlog = sdlog.Imm) 
       }else{
-        #ImmT[t] ~ dnorm(avgImm, sd = sigma.Imm)
-        ImmT[t] ~ T(dnorm(avgImm, sd = sigma.Imm), 0, )
+        ImmT[t] ~ T(dnorm(loc.Imm, sd = scale.Imm), 0, )
       }
       
     }
     
     if(logN_Imm){
       avgImm ~ dunif(1, uLim.Imm)
-      sigma.Imm ~ dunif(0, 10)
-    }else{
-      avgImm ~ dunif(0, uLim.Imm)
       sigma.Imm ~ dunif(0, 200)
+      
+      # Derive lognormal distribution parameters from mean and SD
+      sdlog.Imm <- sqrt(log1p((sigma.Imm/avgImm)^2))
+      meanlog.Imm <- log(avgImm) - sdlog.Imm^2/2
+    }else{
+      # Retain priors on the location and scale of the untruncated Normal
+      loc.Imm ~ dunif(0, uLim.Imm)
+      scale.Imm ~ dunif(0, 200)
+      
+      # Derive mean and SD of the truncated Normal distribution
+      z.Imm <- loc.Imm/scale.Imm
+      mills.Imm <- dnorm(z.Imm, mean = 0, sd = 1)/pnorm(z.Imm, mean = 0, sd = 1)
+      avgImm <- loc.Imm + scale.Imm*mills.Imm
+      sigma.Imm <- scale.Imm*sqrt(1 - z.Imm*mills.Imm - mills.Imm^2)
     }
 
     

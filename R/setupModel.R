@@ -53,6 +53,9 @@ setupModel <- function(modelCode,
                  "N.tot", "N", "R.tot", "B.tot", "B", "meanLS", 
                  "avgImm", "sigma.Imm", "Imm", "ImmT", 
                  "u.Dens")
+     if(!nim.constants$logN_Imm){
+       params <- c(params, "loc.Imm", "scale.Imm")
+     }
   }
   
   ## Simulate initial values

@@ -361,8 +361,8 @@ IPM.out <- nimbleMCMC(code = model.setup$modelCode,
 Sys.time() - t1
 
 
-saveRDS(IPM.out, file = "ArcticFoxIPM_newSetup_COATData_t2024_poisImm_rhoFixB.rds") 
-#saveRDS(IPM.out, file = "ArcticFoxIMs2_newSetup_COATData_t2024.rds") 
+saveRDS(IPM.out, file = "ArcticFoxIPM_Imm_tNorm.rds") 
+#saveRDS(IPM.out, file = "ArcticFoxIMs.rds") 
 
 MCMCvis::MCMCtrace(IPM.out)
 

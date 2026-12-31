@@ -77,11 +77,15 @@ simulateInitVals <- function(nim.data, nim.constants, z_inits,
   Mu.S0 <- runif(1, 0.8, 0.85)
   
   ## Immigration
-  avgImm <- runif(1, minImm, maxImm)
-  sigma.Imm <- ifelse(nim.constants$logN_Imm, runif(1, 0.1, 0.4), runif(1, 10, 40))
-  
-  # Mu.Imm <- runif(1, minImm, maxImm)
-  # logsigma.Imm <- sd(log(truncnorm::rtruncnorm(10000, a = 0, b = maxImm, mean = Mu.Imm, sd = sigma.Imm)))
+  if(nim.constants$logN_Imm){
+    avgImm <- runif(1, minImm, maxImm)
+    sigma.Imm <- runif(1, 10, 40)
+    sdlog.Imm <- sqrt(log1p((sigma.Imm/avgImm)^2))
+    meanlog.Imm <- log(avgImm) - sdlog.Imm^2/2
+  }else{
+    loc.Imm <- runif(1, minImm, maxImm)
+    scale.Imm <- runif(1, 10, 40)
+  }
   
   
   ## Random effect standard deviations
@@ -163,10 +167,16 @@ simulateInitVals <- function(nim.data, nim.constants, z_inits,
   ## Early survival
   S0 <- exp(-m0t)
   
-  ## Immigrant numbers
-  Imm <- round(truncnorm::rtruncnorm(Tmax, a = 0, b = maxImm, 
-                                     mean = avgImm, sd = sigma.Imm))
-  Imm[1] <- 0
+  ## Immigrant numbers (restrict initial values to maxImm)
+  if(nim.constants$logN_Imm){
+    ImmT <- qlnorm(runif(Tmax, 0, plnorm(maxImm, meanlog = meanlog.Imm, sdlog = sdlog.Imm)),
+                   meanlog = meanlog.Imm, sdlog = sdlog.Imm)
+  }else{
+    ImmT <- truncnorm::rtruncnorm(Tmax, a = 0, b = maxImm, 
+                                     mean = loc.Imm, sd = scale.Imm)
+  }
+  Imm <- round(ImmT)
+  ImmT[1] <- Imm[1] <- 0
   
 
   #---------------------------------------------------------#
@@ -265,7 +275,7 @@ simulateInitVals <- function(nim.data, nim.constants, z_inits,
     L = L,
     R = R,
     Imm = Imm,
-    ImmT = Imm,
+    ImmT = ImmT,
     meanLS = meanLS,
     
     N.tot = colSums(N),
@@ -280,14 +290,12 @@ simulateInitVals <- function(nim.data, nim.constants, z_inits,
     mean.rho = mean.rho,
     a.eff1 = a.eff1,
     Mu.S0 = Mu.S0,
-    avgImm = avgImm,
     
     sigma.mH = sigma.mH,
     sigma.mO = sigma.mO,
     sigma.Psi = sigma.Psi,
     sigma.rho = sigma.rho,
     sigma.m0 = sigma.m0,
-    sigma.Imm = sigma.Imm,
     
     epsilon.mH = epsilon.mH,
     epsilon.mO = epsilon.mO,
@@ -333,6 +341,15 @@ simulateInitVals <- function(nim.data, nim.constants, z_inits,
     DU.prior.N = rep(1/nim.constants$uLim.N, nim.constants$uLim.N)
   )
   
+  
+  ## Add initial values for immigration distribution parameters
+  if(nim.constants$logN_Imm){
+    InitVals$avgImm <- avgImm
+    InitVals$sigma.Imm <- sigma.Imm
+  }else{
+    InitVals$loc.Imm <- loc.Imm
+    InitVals$scale.Imm <- scale.Imm
+  }
   
   ## Return initial values
   return(InitVals)
